@@ -28,6 +28,7 @@
   --wrap: 1180px;
   --gut: clamp(18px, 4vw, 44px);
   --ease: cubic-bezier(.2, .8, .2, 1);
+  color-scheme: dark;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -245,7 +246,7 @@ button.line-btn:hover { background: var(--night-3); }
 .issue-fix { position: relative; }
 .fix-label { font: 500 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--good); }
 .issue-fix pre { margin: 6px 0 0; background: var(--night); border: 1px solid var(--line); border-left: 3px solid var(--good); border-radius: 6px; padding: 10px 12px; overflow-x: auto; }
-.issue-fix code { font: 400 12.5px/1.55 var(--mono); color: var(--paper); white-space: pre; }
+.issue-fix code { font: 400 12.5px/1.55 var(--mono); color: var(--paper); white-space: pre-wrap; overflow-wrap: anywhere; }
 .issue-ref { font: 400 11.5px/1 var(--mono); color: var(--paper-3); }
 .all-clear { font: 400 clamp(26px, 3vw, 38px)/1.15 var(--serif); color: var(--good); padding: 20px 0; }
 
