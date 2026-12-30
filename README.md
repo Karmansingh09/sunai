@@ -1,129 +1,67 @@
 # Sunai (सुनाई)
 
-**Hear a web page the way a screen reader user does, then see what made no sense.**
+**A listening test for web pages.** Live: https://karmansingh09.github.io/sunai/
 
-Live: **https://karmansingh09.github.io/sunai/**
+A blind visitor never sees your page. A screen reader reads it out, one piece at a time. Sunai turns the screen black and plays a page that way, then turns the lights on and shows which parts could not be understood by ear, with the line of HTML that fixes each one. If a page has shut you out, Sunai also writes the letter to the people who run it.
 
-A blind visitor does not see a page. Software reads it to them, one piece at a
-time. Sunai plays that reading back to you:
-
-> "untitled document. image, IMG_0042.png. link, account. edit text. unlabelled.
-> edit text. button. image, captcha.php. link, click here."
-
-That is a train booking form. It looks fine on screen. Sunai then lists every
-link, button, field and picture that could not be understood by ear, why it
-hurts, and the line of HTML that fixes it.
-
-![Sunai](docs/hero.png)
-
-![The player, with the page preview on the right](docs/player.png)
-
-## What it does
-
-- **Reads the page aloud** with the browser's built-in voice, with a short
-  tone before each item: a soft tick when it reads fine, a falling tone when it
-  does not.
-- **Screen off by default.** You listen first, the way a blind visitor has to,
-  and turn the screen on afterwards. The part being read is outlined in the
-  preview.
-- **Tab key mode** plays only what a keyboard can reach, and shows, struck
-  through, the controls it never reaches.
-- **Headings mode** plays the outline people skim a page by. If there are no
-  headings, it says so.
-- **A verdict in plain numbers:** "2 of 17 links, buttons, fields and pictures
-  make sense when heard".
-- **Problems, worst first,** each with the words that were heard, the reason,
-  the WCAG rule and a fix. Export as Markdown for an issue tracker.
-- **Reader languages:** English, Hindi and Spanish. The reader's own words
-  ("बटन", "लिंक", "शीर्षक स्तर 1") and its voice change; the page's text is read
-  as written.
-- **Usable without sight or a mouse.** Every action has one key (Space, arrows,
-  E/T/H, S, +/−, 1–3, L, ?), the verdict and the help are spoken, and people
-  who already run a screen reader can switch Sunai's voice off and have each
-  line sent to their own reader instead.
-- **Voice commands.** Press V and say "read this", "stop", "next", "headings",
-  "open the sale page", "summary", or the same in Hindi ("पढ़ो", "रुको", "अगला").
-- **Three ways to give it a page:** built-in samples (a broken form, the same
-  form repaired, a shop page), pasted HTML or an .html file, and a bookmark
-  button that sends whatever page you are on to Sunai in a new tab.
-
-Everything runs in the browser. Nothing you paste is uploaded. There is no
-server, no account and no paid service.
-
-![Problems with the fix for each](docs/problems.png)
+![The Sunai board](docs/board.png)
 
 ## Try it in one minute
 
-1. Open the live link and press **Hear a real booking form**.
-2. Listen with the screen off. Try to work out what the form wants.
-3. Press **Turn the screen on**, then switch to **Tab key**.
-4. Scroll to the verdict and press **Now hear the same form, repaired**. The
-   two forms look the same on screen.
+1. Open the [live site](https://karmansingh09.github.io/sunai/) in Chrome or Edge, with sound on.
+2. Press **Lights off. Play the form.** The whole screen goes black and a typical train booking form is read to you.
+3. Press **Lights on**. The verdict reads: *2 of 17 made sense.*
+4. Press **Now hear the same form, repaired.** Same layout, only the markup changed: *18 of 18.*
 
-Sound needs a browser with a speech voice (Chrome or Edge on Windows, macOS,
-Android; Safari on Apple devices). Without one, Sunai still plays the tones and
-shows the reading as moving text.
+![Lights off](docs/dark.png)
+
+## What it does
+
+| Part | What you get |
+| --- | --- |
+| Lights off | A full-screen black dialog. Only sound, a pulsing stud and a count. Esc ends it. |
+| The strip | One mark per thing read. A bar means it read fine. A stud means stop, something is wrong. The same code as tactile paving on a station platform. |
+| Three ways to listen | Everything, only what the Tab key reaches (and what it never reaches), only headings. |
+| Problems | About twenty checks, worst first. Each shows what was heard, where the element is (CSS path and opening tag), why it matters, the WCAG criterion and the fix. Copy or download as Markdown. |
+| Your own page | Paste HTML, choose a file, or drag the **Hear this page** bookmark and click it on any site. |
+| Write to a site | Tick what happened (ten common barriers). Sunai writes a letter with a plain account for the site owner and a checklist with WCAG numbers for their developers, in English or Hindi. Copy, share, email or download. |
+| Reader language | The reader's own words in English, Hindi or Spanish (the last two are approximate). |
+| Voice commands | "read this", "stop", "next", "headings", "पढ़ो", "रुको". Optional, behind a button. |
+
+![Listening with the words and the page side by side](docs/listen.png)
+![The problems ledger](docs/problems.png)
+![The letter](docs/letter.png)
 
 ## How it works
 
-`site/lib/engine.js` walks a parsed document in order and works out, for each
-part, a role and a name, following the same sources assistive software uses
-(`aria-labelledby`, `aria-label`, `<label>`, `alt`, text content, `title`,
-placeholder). It produces three things:
+No server and no build step. `site/` is plain HTML, CSS and ES modules.
 
-1. the list of spoken items,
-2. the order the Tab key visits them,
-3. the problems, from a table of about twenty rules.
+- `site/lib/engine.js` walks a parsed document in reading order. For each element it works out a role and an accessible name (aria-labelledby, aria-label, label, alt, text, title, placeholder, in that order), the Tab order, and which of about twenty rules it breaks. It is a pure function, so the same code runs in the browser and in Node tests.
+- `site/lib/letter.js` turns ticked symptoms into a letter. Text in, text out.
+- `site/lib/commands.js` maps spoken phrases in English, Hindi, Hinglish and Spanish to commands.
+- `site/app.js` speaks with the browser's own `speechSynthesis`, plays short tones with WebAudio, and shows the page in a sandboxed frame with scripts removed.
 
-It has no dependencies and only needs a `Document`, so the same file runs in
-the browser and in the tests.
+### Privacy
 
-| Problem | Heard as | Rule |
-|---|---|---|
-| Button with only an icon | "button" | WCAG 4.1.2 |
-| Field with no label | "edit text" | WCAG 3.3.2 |
-| Picture with no description | "image, IMG_0042.png" | WCAG 1.1.1 |
-| Link around a picture with no description | "link, account" | WCAG 2.4.4 |
-| `<div onclick>` used as a button | plain text; Tab skips it | WCAG 2.1.1 |
-| "Click here" | "link, click here" | WCAG 2.4.4 |
+Your HTML is not uploaded; there is no server to upload it to. Scripts in a pasted page are never run. The preview may load that page's images from their own servers. Voice commands use the browser's speech recognition, which in Chrome sends the short recording to Google, and only runs after you press the button.
 
-The full list is the `RULES` table at the top of the engine.
+## What Sunai cannot hear
 
-## Run it locally
+- It is not a real screen reader. NVDA, JAWS, VoiceOver and TalkBack each word things differently.
+- It reads markup, not behaviour. Scripts are not run and style sheets are not applied, so content hidden by a style sheet is still read, and click handlers added from a script file are not seen.
+- It cannot hear time-outs, focus traps, colour contrast or silent error messages. Those are in the letter form, because only a person can report them.
+- A clean result is a start. Test with real assistive software and with disabled people.
+- Simulators for testers already exist, such as the one in Silktide's browser extension. Sunai is a two-minute listening test for people who have never heard a screen reader, and a letter for people who have been shut out.
+
+## Run it yourself
 
 ```sh
-git clone https://github.com/Karmansingh09/sunai
-cd sunai
-npm install        # one small test dependency
-npm test           # 23 tests
-npm run serve      # http://localhost:4174
+git clone https://github.com/Karmansingh09/sunai && cd sunai
+npm install     # one dev dependency, used only by the tests
+npm test        # 36 tests
+npm run serve   # http://localhost:4174
 ```
 
-One of the tests runs Sunai on its own page and fails if it finds a blocker or
-serious problem there.
+Sample pages use invented names. Text is set in Atkinson Hyperlegible (Braille Institute), with Noto Sans Devanagari and IBM Plex Mono, all under the SIL Open Font License.
 
-## Limits
-
-- **It is not a real screen reader.** NVDA, JAWS, VoiceOver and TalkBack each
-  phrase things differently. Sunai follows the same naming rules, but its
-  wording matches none of them exactly.
-- **It reads markup, not behaviour.** Scripts are never run and style sheets
-  are not applied. Clickable elements are found by their `onclick` attribute;
-  handlers attached from a script file are not seen. The bookmark button helps
-  with pages built by script, because it sends the page as it is after loading.
-- **It cannot fetch a web address,** because browsers stop one site reading
-  another.
-- **Voice commands rely on the browser.** Reading aloud is done on the device.
-  Recognising a spoken command is done by the browser's speech service, which
-  in Chrome sends that short recording to Google. It listens only after you
-  press the button. Commands control the reading; Sunai never fills in or
-  submits the page it reads.
-- **A clean result is a start.** Colour contrast, focus visibility, error
-  messages and timing are outside what it hears. Test with real assistive
-  software and with disabled users.
-
-## Built for
-
-hack-mas 2026 (Devfolio), 30–31 December 2026. The look borrows from things made to be found without sight: station tactile paving, braille cells, and high-contrast black and yellow. Sample pages use invented names.
-Text is set in Atkinson Hyperlegible and IBM Plex Mono, both under the SIL Open Font License. Code
-is MIT licensed.
+Built for hack-mas 2026. MIT licence.
