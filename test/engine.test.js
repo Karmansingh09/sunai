@@ -159,3 +159,44 @@ test('Sunai passes its own check: no blocker or serious problem on its own page'
   const bad = r.issues.filter((i) => RULES[i.rule].sev !== 'minor').map((i) => `${i.rule}: ${i.item !== null ? r.items[i.item].say : ''}`);
   assert.deepEqual(bad, []);
 });
+
+test('the reader speaks other languages; words from the page are left alone', async () => {
+  const { phrase, LANGS } = await import('../site/lib/engine.js');
+  const r = hear('<h1>Fares</h1><button></button><label>Age <input required></label><a href="/x">Refund rules</a><ul><li>a</li><li>b</li></ul><nav><a href="/">Home</a></nav>');
+  const hi = r.items.map((i) => phrase(i, 'hi'));
+  assert.deepEqual(hi.slice(1, 5), ['शीर्षक स्तर 1, Fares', 'बटन', 'Age, संपादन बॉक्स, आवश्यक', 'लिंक, Refund rules']);
+  assert.ok(hi.includes('सूची, 2 आइटम') && hi.includes('नेविगेशन लैंडमार्क'));
+  assert.equal(phrase(r.items[2], 'es'), 'botón');
+  assert.deepEqual(r.items.map((i) => phrase(i, 'en')), says(r));
+  const keys = Object.keys(LANGS.en);
+  for (const [code, d] of Object.entries(LANGS)) assert.deepEqual(keys.filter((k) => !(k in d)), [], code);
+});
+
+test('voice commands: English, Hindi and Hinglish map to the same actions', async () => {
+  const { parseCommand } = await import('../site/lib/commands.js');
+  const c = (t) => { const r = parseCommand(t); return r ? `${r.cmd}${r.arg !== undefined ? `:${r.arg}` : ''}` : null; };
+  assert.equal(c('Read this.'), 'play');
+  assert.equal(c('पढ़ो'), 'play');
+  assert.equal(c('stop'), 'stop');
+  assert.equal(c('रुको'), 'stop');
+  assert.equal(c('Please stop reading'), 'stop');
+  assert.equal(c('next'), 'next');
+  assert.equal(c('अगला'), 'next');
+  assert.equal(c('go back'), 'prev');
+  assert.equal(c('say that again'), 'repeat');
+  assert.equal(c('read the headings'), 'mode:headings');
+  assert.equal(c('tab key only'), 'mode:tab');
+  assert.equal(c('read everything'), 'mode:all');
+  assert.equal(c('open the sale page'), 'open:sale');
+  assert.equal(c('open the repaired form'), 'open:rail-fixed');
+  assert.equal(c('open the train booking form'), 'open:rail-broken');
+  assert.equal(c('turn on the screen'), 'screen:on');
+  assert.equal(c('faster'), 'speed:1');
+  assert.equal(c('dheere'), 'speed:-1');
+  assert.equal(c('how many problems'), 'summary');
+  assert.equal(c('speak hindi'), 'lang:hi');
+  assert.equal(c('what can I say?'), 'help');
+  assert.equal(c('book this ticket'), 'cannot');
+  assert.equal(c('table tennis'), null);
+  assert.equal(c(''), null);
+});
