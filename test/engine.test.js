@@ -151,3 +151,11 @@ test('issues group worst first and the report lists what was heard', () => {
   const md = toMarkdown(r);
   assert.ok(md.includes('heard as: "button"') && md.includes('```html'));
 });
+
+test('Sunai passes its own check: no blocker or serious problem on its own page', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(new URL('../site/index.html', import.meta.url), 'utf8');
+  const r = listen(parse(html));
+  const bad = r.issues.filter((i) => RULES[i.rule].sev !== 'minor').map((i) => `${i.rule}: ${i.item !== null ? r.items[i.item].say : ''}`);
+  assert.deepEqual(bad, []);
+});
