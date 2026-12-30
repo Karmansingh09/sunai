@@ -225,7 +225,7 @@ function fieldName(el, doc) {
 
 const fileOf = (url) => {
   const u = clean(url);
-  if (!u || u.startsWith('data:')) return 'unlabelled';
+  if (!u || u.startsWith('data:')) return W('unlabelled');
   const last = u.split(/[?#]/)[0].split('/').filter(Boolean).pop() || u;
   return last.length > 40 ? `${last.slice(0, 40)}…` : last;
 };
@@ -264,11 +264,13 @@ export function listen(doc) {
     buf = []; bufEl = null;
     if (!/[\p{L}\p{N}]/u.test(text)) return; // nothing but punctuation
     mark(el, items.length);
-    items.push({ i: items.length, kind: 'text', say: text, flags: [], focusable: false });
+    items.push({ i: items.length, kind: 'text', say: text, t: [text], flags: [], focusable: false });
   };
-  const push = (el, kind, say, extra = {}) => {
+  const push = (el, kind, parts, extra = {}) => {
     flush();
-    const item = { i: items.length, kind, say, flags: [], focusable: false, ...extra };
+    const t = parts.filter((x) => x !== '' && x !== null && x !== undefined && x !== false);
+    const item = { i: items.length, kind, t, flags: [], focusable: false, ...extra };
+    item.say = phrase(item, 'en');
     mark(el, item.i);
     items.push(item);
     if (el && item.focusable) {
@@ -301,7 +303,7 @@ export function listen(doc) {
     // Something made clickable with script but never made reachable.
     if ((el.hasAttribute('onclick') || el.hasAttribute('data-on-click')) && !CONTROLS.has(t) && !WIDGET_ROLES.has(role) && attr(el, 'tabindex') === null) {
       const text = contentText(el);
-      const item = push(el, 'fake', text || 'unlabelled', { name: text });
+      const item = push(el, 'fake', [text || W('unlabelled')], { name: text });
       flag(item, 'fake-button', text);
       return;
     }
@@ -309,7 +311,7 @@ export function listen(doc) {
     const hLevel = /^h[1-6]$/.test(t) ? Number(t[1]) : role === 'heading' ? Number(attr(el, 'aria-level')) || 2 : 0;
     if (hLevel) {
       const name = ariaName(el, doc)?.name || contentText(el);
-      const item = push(el, 'heading', name ? `heading level ${hLevel}, ${name}` : `heading level ${hLevel}`, { name, level: hLevel });
+      const item = push(el, 'heading', [W('heading', hLevel), name], { name, level: hLevel });
       headingLevels.push({ level: hLevel, item });
       if (!name) flag(item, 'empty-heading');
       return;
@@ -317,7 +319,7 @@ export function listen(doc) {
 
     if ((t === 'a' && el.hasAttribute('href')) || role === 'link') {
       const name = ariaName(el, doc)?.name || contentText(el) || clean(attr(el, 'title'));
-      const item = push(el, 'link', `link, ${name || fileOf(attr(el, 'href'))}`, { name, focusable: isFocusable(el) });
+      const item = push(el, 'link', [W('link'), name || fileOf(attr(el, 'href'))], { name, focusable: isFocusable(el) });
       if (!name) flag(item, 'link-no-name', attr(el, 'href') || '');
       else if (VAGUE.has(name.toLowerCase().replace(/[.!»›>→\s]+$/u, ''))) flag(item, 'link-vague', name);
       return;
@@ -330,7 +332,7 @@ export function listen(doc) {
         || (t === 'input' ? clean(attr(el, 'value')) || clean(attr(el, 'alt')) || (inputType === 'submit' ? 'Submit' : inputType === 'reset' ? 'Reset' : '') : contentText(el))
         || clean(attr(el, 'title'));
       const off = el.hasAttribute('disabled') || attr(el, 'aria-disabled') === 'true';
-      const item = push(el, 'button', `${name ? `${name}, ` : ''}button${off ? ', unavailable' : ''}`, { name, focusable: isFocusable(el) });
+      const item = push(el, 'button', [name, W('button'), off && W('unavailable')], { name, focusable: isFocusable(el) });
       if (!name) flag(item, 'button-no-name');
       if (role === 'button' && !CONTROLS.has(t) && attr(el, 'tabindex') === null) flag(item, 'no-keyboard', name);
       return;
@@ -339,19 +341,19 @@ export function listen(doc) {
     if (t === 'input' || t === 'select' || t === 'textarea' || ['textbox', 'checkbox', 'radio', 'switch', 'combobox', 'slider'].includes(role)) {
       const named = fieldName(el, doc);
       const name = named?.name || '';
-      let what = 'edit text';
+      let what = [W('edit')];
       if (t === 'select' || role === 'combobox') {
         const chosen = [...el.querySelectorAll('option')].find((o) => o.hasAttribute('selected')) || el.querySelector('option');
-        what = `combo box${chosen ? `, ${clean(chosen.textContent)}` : ''}`;
-      } else if (t === 'textarea') what = 'edit text, multiple lines';
-      else if (inputType === 'checkbox' || role === 'checkbox' || role === 'switch') what = `checkbox, ${el.hasAttribute('checked') || attr(el, 'aria-checked') === 'true' ? 'checked' : 'not checked'}`;
-      else if (inputType === 'radio' || role === 'radio') what = `radio button, ${el.hasAttribute('checked') || attr(el, 'aria-checked') === 'true' ? 'selected' : 'not selected'}`;
-      else if (inputType === 'range' || role === 'slider') what = 'slider';
-      else if (inputType === 'password') what = 'password edit text';
-      else if (inputType === 'file') what = 'file upload button';
-      else if (inputType === 'date') what = 'date edit text';
+        what = [W('combo'), chosen ? clean(chosen.textContent) : ''];
+      } else if (t === 'textarea') what = [W('editmulti')];
+      else if (inputType === 'checkbox' || role === 'checkbox' || role === 'switch') what = [W('checkbox'), W(el.hasAttribute('checked') || attr(el, 'aria-checked') === 'true' ? 'checked' : 'notchecked')];
+      else if (inputType === 'radio' || role === 'radio') what = [W('radio'), W(el.hasAttribute('checked') || attr(el, 'aria-checked') === 'true' ? 'selected' : 'notselected')];
+      else if (inputType === 'range' || role === 'slider') what = [W('slider')];
+      else if (inputType === 'password') what = [W('password')];
+      else if (inputType === 'file') what = [W('file')];
+      else if (inputType === 'date') what = [W('date')];
       const required = el.hasAttribute('required') || attr(el, 'aria-required') === 'true';
-      const item = push(el, 'field', `${name ? `${name}, ` : ''}${what}${required ? ', required' : ''}`, { name, focusable: isFocusable(el) });
+      const item = push(el, 'field', [name, ...what, required && W('required')], { name, focusable: isFocusable(el) });
       if (!named) flag(item, 'field-no-label');
       else if (named.from === 'placeholder') flag(item, 'field-placeholder-only', name);
       return;
@@ -362,7 +364,7 @@ export function listen(doc) {
       const alt = attr(el, 'alt');
       if (!aria && alt !== null && clean(alt) === '') return; // marked as decoration
       const name = aria || clean(alt) || (t === 'svg' ? svgTitle(el) : '') || clean(attr(el, 'title'));
-      const item = push(el, 'image', `image, ${name || fileOf(attr(el, 'src'))}`, { name });
+      const item = push(el, 'image', [W('image'), name || fileOf(attr(el, 'src'))], { name });
       if (!name) flag(item, 'img-no-alt', fileOf(attr(el, 'src')));
       else if (POINTLESS_ALT.has(name.toLowerCase()) || /\.(png|jpe?g|gif|webp|svg|avif)$/i.test(name)) flag(item, 'img-bad-alt', name);
       return;
@@ -370,20 +372,20 @@ export function listen(doc) {
 
     if (t === 'svg') {
       const name = ariaName(el, doc)?.name || svgTitle(el);
-      if (name) push(el, 'image', `image, ${name}`, { name });
+      if (name) push(el, 'image', [W('image'), name], { name });
       return;
     }
 
     if (t === 'iframe') {
       const name = ariaName(el, doc)?.name || clean(attr(el, 'title'));
-      const item = push(el, 'frame', `frame${name ? `, ${name}` : ''}`, { name, focusable: true });
+      const item = push(el, 'frame', [W('frame'), name], { name, focusable: true });
       if (!name) flag(item, 'frame-no-title', fileOf(attr(el, 'src')));
       return;
     }
 
     if (t === 'video' || t === 'audio') {
       const name = ariaName(el, doc)?.name || clean(attr(el, 'title'));
-      const item = push(el, 'media', `${name ? `${name}, ` : ''}${t}`, { name, focusable: el.hasAttribute('controls') });
+      const item = push(el, 'media', [name, W(t)], { name, focusable: el.hasAttribute('controls') });
       if (el.hasAttribute('autoplay') && !el.hasAttribute('muted')) flag(item, 'autoplay');
       if (t === 'video' && ![...el.querySelectorAll('track')].some((k) => ['captions', 'subtitles'].includes((attr(k, 'kind') || 'subtitles').toLowerCase()))) flag(item, 'video-no-captions');
       return;
@@ -403,14 +405,14 @@ export function listen(doc) {
     if (landmark) {
       if (landmark === 'main') hasMain = true;
       const name = ariaName(el, doc)?.name;
-      push(el, 'landmark', `${name ? `${name}, ` : ''}${landmark} landmark`, { name });
+      push(el, 'landmark', [name, W('landmark', landmark)], { name });
       walk(el); flush();
       return;
     }
 
     if (t === 'ul' || t === 'ol' || role === 'list') {
       const count = [...el.childNodes].filter((c) => c.nodeType === 1 && tagOf(c) === 'li' && !isHidden(c)).length;
-      if (count) push(el, 'list', `list, ${count} item${count === 1 ? '' : 's'}`);
+      if (count) push(el, 'list', [W('list', count)]);
       walk(el); flush();
       return;
     }
@@ -418,7 +420,7 @@ export function listen(doc) {
     if (t === 'table') {
       const rows = [...el.querySelectorAll('tr')];
       const cols = rows.reduce((m, r) => Math.max(m, [...r.childNodes].filter((c) => c.nodeType === 1 && /^t[dh]$/.test(tagOf(c))).length), 0);
-      const item = push(el, 'table', `table, ${rows.length} row${rows.length === 1 ? '' : 's'}, ${cols} column${cols === 1 ? '' : 's'}`);
+      const item = push(el, 'table', [W('table', rows.length, cols)]);
       if (rows.length > 1 && !el.querySelector('th')) flag(item, 'table-no-headers');
       walk(el); flush();
       return;
@@ -432,7 +434,7 @@ export function listen(doc) {
   const root = doc.documentElement;
   const title = clean(doc.querySelector('title')?.textContent);
   const lang = clean(root ? attr(root, 'lang') : '');
-  const page = push(null, 'page', title || 'untitled document', { name: title });
+  const page = push(null, 'page', [title || W('untitled')], { name: title });
   if (!title) flag(page, 'page-no-title');
   if (!lang) flag(page, 'page-no-lang');
 
@@ -459,6 +461,59 @@ export function listen(doc) {
   ].map((it) => it.i);
 
   return { title, lang, items, issues, tabOrder, stats: summarise(items, issues) };
+}
+
+// ── the reader's own words, per language ──
+// An item is a list of parts: plain strings come from the page and are read
+// as they are; { k, a } parts are the reader's words and are translated.
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export const LANGS = {
+  en: {
+    label: 'English', voice: ['en-IN', 'en-GB', 'en-US', 'en'],
+    link: 'link', button: 'button', unavailable: 'unavailable', image: 'image', frame: 'frame', video: 'video', audio: 'audio',
+    edit: 'edit text', editmulti: 'edit text, multiple lines', combo: 'combo box', checkbox: 'checkbox', checked: 'checked', notchecked: 'not checked',
+    radio: 'radio button', selected: 'selected', notselected: 'not selected', slider: 'slider', password: 'password edit text',
+    file: 'file upload button', date: 'date edit text', required: 'required', untitled: 'untitled document', unlabelled: 'unlabelled',
+    heading: (n) => `heading level ${n}`,
+    list: (n) => `list, ${plural(n, 'item', 'items')}`,
+    table: (r, c) => `table, ${plural(r, 'row', 'rows')}, ${plural(c, 'column', 'columns')}`,
+    landmark: (name) => `${name} landmark`,
+  },
+  hi: {
+    label: 'हिन्दी', voice: ['hi-IN', 'hi'],
+    link: 'लिंक', button: 'बटन', unavailable: 'अनुपलब्ध', image: 'चित्र', frame: 'फ़्रेम', video: 'वीडियो', audio: 'ऑडियो',
+    edit: 'संपादन बॉक्स', editmulti: 'संपादन बॉक्स, कई पंक्तियाँ', combo: 'कॉम्बो बॉक्स', checkbox: 'चेकबॉक्स', checked: 'चुना हुआ', notchecked: 'नहीं चुना गया',
+    radio: 'रेडियो बटन', selected: 'चयनित', notselected: 'चयनित नहीं', slider: 'स्लाइडर', password: 'पासवर्ड संपादन बॉक्स',
+    file: 'फ़ाइल अपलोड बटन', date: 'तारीख संपादन बॉक्स', required: 'आवश्यक', untitled: 'बिना शीर्षक का दस्तावेज़', unlabelled: 'बिना लेबल',
+    heading: (n) => `शीर्षक स्तर ${n}`,
+    list: (n) => `सूची, ${n} आइटम`,
+    table: (r, c) => `तालिका, ${r} पंक्तियाँ, ${c} कॉलम`,
+    landmark: (name) => `${({ navigation: 'नेविगेशन', main: 'मुख्य', banner: 'बैनर', 'content information': 'सामग्री जानकारी', complementary: 'पूरक', search: 'खोज', region: 'क्षेत्र', form: 'फ़ॉर्म' })[name] || name} लैंडमार्क`,
+  },
+  es: {
+    label: 'Español', voice: ['es-ES', 'es-MX', 'es-US', 'es'],
+    link: 'enlace', button: 'botón', unavailable: 'no disponible', image: 'imagen', frame: 'marco', video: 'vídeo', audio: 'audio',
+    edit: 'cuadro de edición', editmulti: 'cuadro de edición, varias líneas', combo: 'cuadro combinado', checkbox: 'casilla de verificación', checked: 'marcada', notchecked: 'no marcada',
+    radio: 'botón de opción', selected: 'seleccionado', notselected: 'no seleccionado', slider: 'deslizador', password: 'cuadro de edición de contraseña',
+    file: 'botón para subir archivo', date: 'cuadro de edición de fecha', required: 'obligatorio', untitled: 'documento sin título', unlabelled: 'sin etiqueta',
+    heading: (n) => `encabezado de nivel ${n}`,
+    list: (n) => `lista, ${plural(n, 'elemento', 'elementos')}`,
+    table: (r, c) => `tabla, ${plural(r, 'fila', 'filas')}, ${plural(c, 'columna', 'columnas')}`,
+    landmark: (name) => `región de ${({ navigation: 'navegación', main: 'contenido principal', banner: 'cabecera', 'content information': 'información del sitio', complementary: 'contenido complementario', search: 'búsqueda', region: 'sección', form: 'formulario' })[name] || name}`,
+  },
+};
+
+const W = (k, ...a) => ({ k, a });
+
+/** The words for one item in the given language. */
+export function phrase(item, lang = 'en') {
+  const d = LANGS[lang] || LANGS.en;
+  return (item.t || [item.say]).map((part) => {
+    if (typeof part === 'string') return part;
+    const word = d[part.k] ?? LANGS.en[part.k];
+    return typeof word === 'function' ? word(...part.a) : word;
+  }).join(', ');
 }
 
 const NEEDS_NAME = new Set(['link', 'button', 'field', 'image', 'frame', 'fake']);
