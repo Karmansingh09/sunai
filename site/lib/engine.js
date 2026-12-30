@@ -299,7 +299,7 @@ export function listen(doc) {
     if (role === 'presentation' || role === 'none') { if (t !== 'img' && t !== 'svg') walk(el); return; }
 
     // Something made clickable with script but never made reachable.
-    if (el.hasAttribute('onclick') && !CONTROLS.has(t) && !WIDGET_ROLES.has(role) && attr(el, 'tabindex') === null) {
+    if ((el.hasAttribute('onclick') || el.hasAttribute('data-on-click')) && !CONTROLS.has(t) && !WIDGET_ROLES.has(role) && attr(el, 'tabindex') === null) {
       const text = contentText(el);
       const item = push(el, 'fake', text || 'unlabelled', { name: text });
       flag(item, 'fake-button', text);
