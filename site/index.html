@@ -6,8 +6,8 @@
   <title>Sunai – hear your web page the way a screen reader user does</title>
   <meta name="description" content="Paste any web page and listen to it the way a blind visitor's screen reader would read it. Sunai shows every link, button, field and image that made no sense when heard, and the fix.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-  <meta name="theme-color" content="#12110f">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312110f'/%3E%3Cg fill='%23f0a92b'%3E%3Crect x='6' y='13' width='3' height='6' rx='1.5'/%3E%3Crect x='11' y='8' width='3' height='16' rx='1.5'/%3E%3Crect x='16' y='11' width='3' height='10' rx='1.5'/%3E%3Crect x='21' y='6' width='3' height='20' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+  <meta name="theme-color" content="#0c0c0b">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230c0c0b'/%3E%3Cg fill='%23ffd21f'%3E%3Crect x='6' y='13' width='3' height='6' rx='1.5'/%3E%3Crect x='11' y='8' width='3' height='16' rx='1.5'/%3E%3Crect x='16' y='11' width='3' height='10' rx='1.5'/%3E%3Crect x='21' y='6' width='3' height='20' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,6 +18,7 @@
       <span class="mark-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span class="mark-word">sunai</span>
       <span class="mark-hi" lang="hi">सुनाई</span>
+      <span class="mark-braille" aria-hidden="true">⠎⠥⠝⠁⠊</span>
     </a>
     <nav aria-label="Sections">
       <a href="#listen">Listen</a>
@@ -51,9 +52,11 @@
       </div>
     </section>
 
+    <div class="paving" aria-hidden="true"></div>
+
     <section class="section" id="listen" aria-labelledby="listen-h">
       <header class="section-head">
-        <span class="section-no">01</span>
+        <span class="section-no" data-braille="⠼⠁">01</span>
         <h2 id="listen-h">Listen to a page</h2>
       </header>
 
@@ -179,7 +182,7 @@
 
     <section class="section" id="problems" aria-labelledby="problems-h">
       <header class="section-head">
-        <span class="section-no">02</span>
+        <span class="section-no" data-braille="⠼⠃">02</span>
         <h2 id="problems-h">What went wrong, and the fix</h2>
         <div class="head-actions">
           <button type="button" class="btn btn-ghost btn-small" id="copy-md" disabled>Copy report</button>
@@ -192,7 +195,7 @@
 
     <section class="section" id="how" aria-labelledby="how-h">
       <header class="section-head">
-        <span class="section-no">03</span>
+        <span class="section-no" data-braille="⠼⠉">03</span>
         <h2 id="how-h">How it works</h2>
       </header>
       <ol class="steps">
@@ -209,7 +212,7 @@
 
     <section class="section" id="limits" aria-labelledby="limits-h">
       <header class="section-head">
-        <span class="section-no">04</span>
+        <span class="section-no" data-braille="⠼⠙">04</span>
         <h2 id="limits-h">What it does not do</h2>
       </header>
       <ul class="limits">
@@ -226,7 +229,7 @@
 
   <footer class="foot">
     <p><span class="mark-word">sunai</span> · built for hack-mas 2026 · <a href="https://github.com/Karmansingh09/sunai">Source on GitHub</a> · MIT licence</p>
-    <p class="fine">Sample pages use invented names. Fonts: Instrument Serif and IBM Plex, under the SIL Open Font License.</p>
+    <p class="fine">Sample pages use invented names. Set in Atkinson Hyperlegible, a typeface drawn for low-vision readers, and IBM Plex Mono. Both under the SIL Open Font License.</p>
   </footer>
 
   <script type="module" src="app.js"></script>

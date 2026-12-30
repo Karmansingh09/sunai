@@ -160,7 +160,7 @@ function sanitiseForPreview(doc) {
   }
   for (const n of doc.querySelectorAll('iframe, video, audio, source')) { n.removeAttribute('src'); n.removeAttribute('srcdoc'); n.removeAttribute('autoplay'); }
   const style = doc.createElement('style');
-  style.textContent = '[data-sunai-on]{outline:3px solid #f0a92b !important;outline-offset:3px !important;box-shadow:0 0 0 7px rgba(240,169,43,.28) !important;border-radius:3px;scroll-margin:80px}'
+  style.textContent = '[data-sunai-on]{outline:4px solid #ffd21f !important;outline-offset:3px !important;box-shadow:0 0 0 7px rgba(12,12,11,.55) !important;border-radius:3px;scroll-margin:80px}'
     + 'html{scroll-behavior:smooth}';
   (doc.head || doc.documentElement).append(style);
   return `<!doctype html>${doc.documentElement.outerHTML}`;
