@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sunai – hear your web page the way a screen reader user does</title>
+  <meta name="description" content="Paste any web page and listen to it the way a blind visitor's screen reader would read it. Sunai shows every link, button, field and image that made no sense when heard, and the fix.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#12110f">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312110f'/%3E%3Cg fill='%23f0a92b'%3E%3Crect x='6' y='13' width='3' height='6' rx='1.5'/%3E%3Crect x='11' y='8' width='3' height='16' rx='1.5'/%3E%3Crect x='16' y='11' width='3' height='10' rx='1.5'/%3E%3Crect x='21' y='6' width='3' height='20' rx='1.5'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#listen">Skip to the player</a>
+
+  <header class="top">
+    <a class="mark" href="#top" aria-label="Sunai, home">
+      <span class="mark-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span class="mark-word">sunai</span>
+      <span class="mark-hi" lang="hi">सुनाई</span>
+    </a>
+    <nav aria-label="Sections">
+      <a href="#listen">Listen</a>
+      <a href="#problems">Problems</a>
+      <a href="#how">How it works</a>
+      <a href="#limits">Limits</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-h">
+      <div class="hero-copy">
+        <p class="eyebrow">A listening test for web pages</p>
+        <h1 id="hero-h">Close your eyes.<br>Now <em>book a train ticket.</em></h1>
+        <p class="lead">A blind visitor does not see your page. A screen reader reads it to them, one piece at a time. Sunai plays that reading back to you, then shows every link, button, field and picture that made no sense when heard.</p>
+        <div class="hero-actions">
+          <button class="btn btn-main" id="hero-play" type="button">
+            <span class="play-ico" aria-hidden="true"></span>Hear a real booking form
+          </button>
+          <a class="btn btn-ghost" href="#own">Test your own page</a>
+        </div>
+        <p class="hero-note">Runs in your browser. Nothing you paste leaves this tab.</p>
+      </div>
+
+      <div class="heard" aria-hidden="true">
+        <div class="heard-head"><span>What the form says</span><span class="heard-dot"></span></div>
+        <div class="heard-wave" id="hero-wave"></div>
+        <p class="heard-line" id="hero-line"></p>
+        <ol class="heard-log" id="hero-log"></ol>
+        <p class="heard-foot">This is the whole booking form, as heard.</p>
+      </div>
+    </section>
+
+    <section class="section" id="listen" aria-labelledby="listen-h">
+      <header class="section-head">
+        <span class="section-no">01</span>
+        <h2 id="listen-h">Listen to a page</h2>
+      </header>
+
+      <div class="picker">
+        <div class="samples" id="samples" role="group" aria-label="Sample pages"></div>
+        <button class="chip chip-own" id="own-toggle" type="button" aria-expanded="false" aria-controls="own">Your own page</button>
+      </div>
+
+      <div class="own" id="own" hidden>
+        <label class="own-label" for="own-html">Paste the HTML of a page</label>
+        <p class="fine">In your browser, open the page, press Ctrl+U to view its source, select all, copy, and paste here. Or choose a saved .html file.</p>
+        <textarea id="own-html" spellcheck="false" placeholder="&lt;!doctype html&gt; …"></textarea>
+        <div class="own-actions">
+          <button class="btn btn-main btn-small" id="own-run" type="button">Listen to this</button>
+          <label class="btn btn-ghost btn-small file-btn">Choose an .html file<input type="file" id="own-file" accept=".html,.htm,text/html"></label>
+          <span class="fine" id="own-status" role="status"></span>
+        </div>
+      </div>
+
+      <div class="deck">
+        <div class="panel panel-heard">
+          <div class="panel-head">
+            <h3>What is heard</h3>
+            <div class="modes" role="group" aria-label="What to read">
+              <button type="button" class="mode is-on" data-mode="all" aria-pressed="true">Everything</button>
+              <button type="button" class="mode" data-mode="tab" aria-pressed="false">Tab key</button>
+              <button type="button" class="mode" data-mode="headings" aria-pressed="false">Headings</button>
+            </div>
+          </div>
+
+          <div class="now">
+            <div class="wave" id="wave" aria-hidden="true"></div>
+            <p class="now-line" id="now-line">Choose a page, then press play.</p>
+            <p class="now-meta" id="now-meta">&nbsp;</p>
+          </div>
+
+          <div class="transport">
+            <button type="button" class="tbtn" id="prev" aria-label="Previous item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button>
+            <button type="button" class="tbtn tbtn-play" id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico-play"><path d="M7 4l13 8-13 8z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true" class="ico-pause"><path d="M7 4h4v16H7zM14 4h4v16h-4z"/></svg></button>
+            <button type="button" class="tbtn" id="next" aria-label="Next item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+            <label class="speed">Speed
+              <select id="rate">
+                <option value="0.8">Slow</option>
+                <option value="1" selected>Normal</option>
+                <option value="1.6">Fast</option>
+                <option value="2.4">Expert listener</option>
+              </select>
+            </label>
+            <span class="progress" id="progress" aria-hidden="true"></span>
+          </div>
+          <p class="fine voice-note" id="voice-note" role="status"></p>
+
+          <ol class="tape" id="tape" aria-label="Transcript of what is read"></ol>
+          <p class="tape-empty" id="tape-empty" hidden></p>
+        </div>
+
+        <div class="panel panel-seen">
+          <div class="panel-head">
+            <h3>What is seen</h3>
+            <button type="button" class="curtain-btn" id="curtain-btn" aria-pressed="true">Screen off</button>
+          </div>
+          <div class="stage" id="stage">
+            <iframe id="preview" title="Preview of the page being read" sandbox="allow-same-origin" tabindex="-1"></iframe>
+            <div class="shield" aria-hidden="true"></div>
+            <div class="curtain" id="curtain">
+              <p class="curtain-big">The screen is off.</p>
+              <p>Sound is all a blind visitor gets. Press play and try to work out what this page is for.</p>
+              <button type="button" class="btn btn-ghost btn-small" id="curtain-open">Turn the screen on</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="verdict" id="verdict" hidden>
+        <div class="v-main">
+          <p class="v-score"><span id="v-clear">0</span><span class="v-of">of</span><span id="v-controls">0</span></p>
+          <p class="v-label">links, buttons, fields and pictures make sense when heard</p>
+        </div>
+        <dl class="v-facts">
+          <div><dt id="v-unreach">0</dt><dd>controls the keyboard cannot reach</dd></div>
+          <div><dt id="v-headings">0</dt><dd>headings to skim the page by</dd></div>
+          <div><dt id="v-blockers">0</dt><dd>blockers</dd></div>
+        </dl>
+        <p class="v-line" id="v-line"></p>
+        <button type="button" class="btn btn-main btn-small" id="v-next" hidden></button>
+      </div>
+    </section>
+
+    <section class="section" id="problems" aria-labelledby="problems-h">
+      <header class="section-head">
+        <span class="section-no">02</span>
+        <h2 id="problems-h">What went wrong, and the fix</h2>
+        <div class="head-actions">
+          <button type="button" class="btn btn-ghost btn-small" id="copy-md" disabled>Copy report</button>
+          <button type="button" class="btn btn-ghost btn-small" id="save-md" disabled>Download .md</button>
+        </div>
+      </header>
+      <p class="fine" id="problems-empty">Listen to a page and its problems appear here, worst first.</p>
+      <div class="issues" id="issues"></div>
+    </section>
+
+    <section class="section" id="how" aria-labelledby="how-h">
+      <header class="section-head">
+        <span class="section-no">03</span>
+        <h2 id="how-h">How it works</h2>
+      </header>
+      <ol class="steps">
+        <li><span class="step-no">1</span><h3>It reads the markup</h3><p>Sunai walks the HTML in order, the way assistive software does, and works out a role and a name for each part: heading, link, button, field, picture, list, table, region.</p></li>
+        <li><span class="step-no">2</span><h3>It says what it found</h3><p>Each part is spoken with your browser's built-in voice. A button with only an icon inside is read as "button". A picture with no description is read by its file name.</p></li>
+        <li><span class="step-no">3</span><h3>It presses Tab</h3><p>Switch to "Tab key" to hear only what a keyboard can reach. Things made clickable with a script but never made focusable simply are not there.</p></li>
+        <li><span class="step-no">4</span><h3>It shows the repair</h3><p>Every problem comes with the reason it hurts, the exact words that were heard, the WCAG rule it breaks, and a line of HTML that fixes it.</p></li>
+      </ol>
+      <div class="why">
+        <p class="why-big">Most accessibility checkers give you a list of rule numbers.</p>
+        <p>Sunai makes you sit through the page first. Hearing "edit text, edit text, button, image, captcha dot p h p" explains the problem faster than a report does, and it is hard to forget.</p>
+      </div>
+    </section>
+
+    <section class="section" id="limits" aria-labelledby="limits-h">
+      <header class="section-head">
+        <span class="section-no">04</span>
+        <h2 id="limits-h">What it does not do</h2>
+      </header>
+      <ul class="limits">
+        <li><h3>It is not a real screen reader</h3><p>NVDA, JAWS, VoiceOver and TalkBack each phrase things a little differently. Sunai follows the same rules for names and roles, but its exact wording matches none of them word for word.</p></li>
+        <li><h3>It reads markup, not behaviour</h3><p>Scripts are never run and style sheets are not applied. Content a page builds after loading, or hides with a CSS class, is read as it appears in the source.</p></li>
+        <li><h3>It cannot open a web address for you</h3><p>Browsers stop one site from reading another, so you paste the HTML or choose a file. Nothing you paste is uploaded.</p></li>
+        <li><h3>A clean result is a start</h3><p>Sunai checks about twenty common faults. Colour contrast, focus visibility, error messages and timing are outside what it hears. Test with real assistive software and with disabled users before calling a page accessible.</p></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p><span class="mark-word">sunai</span> · built for hack-mas 2026 · <a href="https://github.com/Karmansingh09/sunai">Source on GitHub</a> · MIT licence</p>
+    <p class="fine">Sample pages use invented names. Fonts: Instrument Serif and IBM Plex, under the SIL Open Font License.</p>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
