@@ -194,6 +194,25 @@ button.line-btn:hover { background: var(--night-3); }
 .line.is-ghost .line-no, .line.is-ghost .line-kind { color: var(--bad); }
 .tape-empty { padding: 26px 18px; color: var(--bad); font: 400 22px/1.25 var(--serif); }
 
+.assist { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 18px 12px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--night); border-radius: 999px; padding: 7px 10px 7px 13px; font: 500 12.5px/1 var(--sans); cursor: pointer; transition: border-color .2s, background .2s, color .2s; }
+.pill:hover { border-color: var(--paper-3); }
+.pill svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.pill[aria-pressed="true"] { background: var(--glow); border-color: var(--glow); color: var(--night); }
+.pill[aria-pressed="true"] kbd { border-color: #12110f55; color: var(--night); }
+#mic[aria-pressed="true"] { animation: ring 1.2s ease-out infinite; }
+kbd { font: 500 11px/1 var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 3px 5px; color: var(--paper-2); background: var(--night); }
+.heard-cmd { padding: 0 18px 10px; color: var(--glow); }
+.heard-cmd:empty { display: none; }
+.keys { margin: 0 18px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.keys summary { cursor: pointer; padding: 9px 12px; font: 500 12.5px/1.2 var(--sans); color: var(--paper-2); }
+.keys summary:hover { color: var(--paper); }
+.keys dl { padding: 4px 12px 12px; display: grid; gap: 7px; }
+.keys dl div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.keys dd { font-size: 13.5px; color: var(--paper-2); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hero-note kbd { margin: 0 2px; }
+
 /* What is seen. */
 .curtain-btn { border: 1px solid var(--line); background: var(--night); border-radius: 999px; padding: 7px 13px 7px 30px; font: 500 12.5px/1 var(--sans); cursor: pointer; position: relative; transition: border-color .2s; }
 .curtain-btn::before { content: ""; position: absolute; left: 12px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--good); box-shadow: 0 0 8px var(--good); transition: background .2s, box-shadow .2s; }

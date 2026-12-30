@@ -39,7 +39,7 @@
           </button>
           <a class="btn btn-ghost" href="#own">Test your own page</a>
         </div>
-        <p class="hero-note">Runs in your browser. Nothing you paste leaves this tab.</p>
+        <p class="hero-note">Runs in your browser. Nothing you paste leaves this tab.<br>Usable without sight: press <kbd>?</kbd> at any time for spoken instructions.</p>
       </div>
 
       <div class="heard" aria-hidden="true">
@@ -108,9 +108,38 @@
                 <option value="2.4">Expert listener</option>
               </select>
             </label>
+            <label class="speed">Reader
+              <select id="lang">
+                <option value="en" selected>English</option>
+                <option value="hi" lang="hi">हिन्दी</option>
+                <option value="es" lang="es">Español</option>
+              </select>
+            </label>
             <span class="progress" id="progress" aria-hidden="true"></span>
           </div>
+          <div class="assist">
+            <button type="button" class="pill" id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mic-label">Voice command</span><kbd>V</kbd></button>
+            <button type="button" class="pill" id="mute" aria-pressed="false">My own screen reader is on<kbd>M</kbd></button>
+            <button type="button" class="pill" id="help-btn">Spoken help<kbd>?</kbd></button>
+          </div>
+          <p class="fine heard-cmd" id="heard-cmd" role="status"></p>
           <p class="fine voice-note" id="voice-note" role="status"></p>
+
+          <details class="keys">
+            <summary>Keyboard and voice commands</summary>
+            <dl>
+              <div><dt><kbd>Space</kbd></dt><dd>Play or pause</dd></div>
+              <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous or next item</dd></div>
+              <div><dt><kbd>R</kbd></dt><dd>Repeat this item</dd></div>
+              <div><dt><kbd>E</kbd> <kbd>T</kbd> <kbd>H</kbd></dt><dd>Everything, Tab key only, Headings</dd></div>
+              <div><dt><kbd>S</kbd></dt><dd>Screen on or off</dd></div>
+              <div><dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Faster or slower</dd></div>
+              <div><dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Open a sample page</dd></div>
+              <div><dt><kbd>L</kbd></dt><dd>Change the reader language</dd></div>
+              <div><dt><kbd>V</kbd></dt><dd>Say a command: “read this”, “stop”, “next”, “headings”, “open the sale page”, “summary”, “पढ़ो”, “रुको”, “अगला”</dd></div>
+              <div><dt><kbd>?</kbd></dt><dd>Hear these instructions</dd></div>
+            </dl>
+          </details>
 
           <ol class="tape" id="tape" aria-label="Transcript of what is read"></ol>
           <p class="tape-empty" id="tape-empty" hidden></p>
@@ -187,10 +216,13 @@
         <li><h3>It is not a real screen reader</h3><p>NVDA, JAWS, VoiceOver and TalkBack each phrase things a little differently. Sunai follows the same rules for names and roles, but its exact wording matches none of them word for word.</p></li>
         <li><h3>It reads markup, not behaviour</h3><p>Scripts are never run and style sheets are not applied. Content a page builds after loading, or hides with a CSS class, is read as it appears in the source.</p></li>
         <li><h3>It cannot open a web address for you</h3><p>Browsers stop one site from reading another, so you paste the HTML or choose a file. Nothing you paste is uploaded.</p></li>
+        <li><h3>Voice commands use your browser's speech service</h3><p>Reading aloud happens on your device. Listening for a spoken command is done by the browser, which in Chrome sends that short recording to Google to turn it into text. It only listens after you press the button, and the keyboard does everything voice does. Commands control the reading; Sunai never fills in or submits the page it is reading.</p></li>
         <li><h3>A clean result is a start</h3><p>Sunai checks about twenty common faults. Colour contrast, focus visibility, error messages and timing are outside what it hears. Test with real assistive software and with disabled users before calling a page accessible.</p></li>
       </ul>
     </section>
   </main>
+
+  <p class="sr-only" id="live" aria-live="polite"></p>
 
   <footer class="foot">
     <p><span class="mark-word">sunai</span> · built for hack-mas 2026 · <a href="https://github.com/Karmansingh09/sunai">Source on GitHub</a> · MIT licence</p>

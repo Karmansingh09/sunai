@@ -1,4 +1,5 @@
-import { listen, groupIssues, toMarkdown, RULES } from './lib/engine.js';
+import { listen, groupIssues, toMarkdown, RULES, phrase, LANGS } from './lib/engine.js';
+import { parseCommand } from './lib/commands.js';
 import { SAMPLES, withFileNames } from './lib/samples.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -36,6 +37,8 @@ const state = {
   pos: -1,       // position within order
   playing: false,
   rate: 1,
+  lang: 'en',    // language of the reader's own words
+  muted: false,  // the visitor's own screen reader does the talking
   voice: null,
   silent: false, // no speech available on this device
   token: 0,      // cancels stale speech callbacks
@@ -48,31 +51,35 @@ const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
 function pickVoice() {
   if (!synth) return null;
   const voices = synth.getVoices();
-  if (!voices.length) return null;
-  const want = ['en-IN', 'en-GB', 'en-US', 'en'];
-  for (const code of want) {
-    const v = voices.find((x) => x.lang?.replace('_', '-').startsWith(code));
+  for (const code of LANGS[state.lang].voice) {
+    const v = voices.find((x) => x.lang?.replace('_', '-').toLowerCase().startsWith(code.toLowerCase()));
     if (v) return v;
   }
-  return voices[0];
+  return null;
+}
+
+function settleVoice() {
+  state.voice = pickVoice();
+  state.silent = !state.voice;
+  const anyVoice = synth && synth.getVoices().length > 0;
+  $('#voice-note').textContent = !state.silent ? ''
+    : anyVoice
+      ? `This device has no ${LANGS[state.lang].label} voice, so the reading is shown as moving text with tones. Chrome on a computer and most Android phones include one.`
+      : 'This browser has no speech voice installed, so the reading is shown as moving text with tones. Try Chrome or Edge on Windows, macOS or Android to hear it.';
 }
 
 function initVoices() {
-  const settle = () => {
-    state.voice = pickVoice();
-    state.silent = !state.voice;
-    $('#voice-note').textContent = state.silent
-      ? 'This browser has no speech voice installed, so the reading is shown as moving text only. Try Chrome or Edge on Windows, macOS or Android to hear it.'
-      : '';
-  };
-  if (!synth) { state.silent = true; settle(); return; }
-  settle();
-  synth.addEventListener?.('voiceschanged', settle);
-  setTimeout(settle, 1200);
+  if (!synth) { state.silent = true; settleVoice(); return; }
+  settleVoice();
+  synth.addEventListener?.('voiceschanged', settleVoice);
+  setTimeout(settleVoice, 1200);
 }
 
+/** The words for an item in the reader's current language. */
+const words = (it) => phrase(it, state.lang);
+
 /** How the words are sent to the voice: file names are spelled so they are heard as they would be. */
-const forVoice = (say) => say.replace(/_/g, ' underscore ').replace(/\.(png|jpe?g|gif|webp|svg|php|html?)\b/gi, ' dot $1');
+const forVoice = (say) => (state.lang === 'en' ? say.replace(/_/g, ' underscore ').replace(/\.(png|jpe?g|gif|webp|svg|php|html?)\b/gi, ' dot $1') : say);
 
 function speak(text, done) {
   const token = ++state.token;
@@ -80,10 +87,15 @@ function speak(text, done) {
   const finish = () => { if (finished || token !== state.token) return; finished = true; clearTimeout(guard); done(); };
   const estimate = (600 + text.length * 62) / state.rate;
   let guard;
+  if (state.muted) { // hand the words to the visitor's own screen reader
+    $('#live').textContent = text;
+    guard = setTimeout(finish, Math.max(1400, estimate * 1.6));
+    return;
+  }
   if (state.silent || !synth) { guard = setTimeout(finish, Math.max(650, estimate)); return; }
   synth.cancel();
   const u = new SpeechSynthesisUtterance(forVoice(text));
-  u.voice = state.voice; u.lang = state.voice?.lang || 'en'; u.rate = state.rate;
+  u.voice = state.voice; u.lang = state.voice?.lang || state.lang; u.rate = state.rate;
   u.onend = finish; u.onerror = finish;
   guard = setTimeout(finish, estimate * 2.2 + 2500); // some browsers never fire "end"
   synth.speak(u);
@@ -101,6 +113,7 @@ function hush() {
 
 let audio = null;
 function cue(sev) {
+  if (state.muted) return;
   try {
     audio ??= new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === 'suspended') audio.resume();
@@ -153,7 +166,7 @@ function sanitiseForPreview(doc) {
   return `<!doctype html>${doc.documentElement.outerHTML}`;
 }
 
-function load(html, { sampleId = null, source = 'pasted HTML', autoplay = false, css = '' } = {}) {
+function load(html, { sampleId = null, source = 'pasted HTML', autoplay = false, css = '', announce = true } = {}) {
   stop();
   const doc = parse(html);
   const result = sampleId ? withFileNames(doc, listen) : listen(doc);
@@ -169,7 +182,9 @@ function load(html, { sampleId = null, source = 'pasted HTML', autoplay = false,
   renderIssues();
   $('#now-line').textContent = result.items.length > 1 ? 'Ready. Press play.' : 'This page has nothing to read.';
   $('#now-meta').textContent = `${result.items.length} things to read · ${result.tabOrder.length} stops for the Tab key`;
+  $('#heard-cmd').textContent = '';
   if (autoplay) play();
+  else if (announce) $('#live').textContent = ui().loaded(source.replace(/^sample: /, ''), result.items.length);
 }
 
 // ───────────────────────────── transcript ────────────────────────
@@ -201,7 +216,7 @@ function renderTape() {
       el('button', { type: 'button', class: 'line-btn', onclick: () => jump(n, true) },
         el('span', { class: 'line-no', text: String(n + 1).padStart(2, '0'), 'aria-hidden': 'true' }),
         el('span', { class: 'line-kind', text: KIND_LABEL[it.kind] }),
-        el('span', { class: 'line-say', text: it.say }),
+        el('span', { class: 'line-say', text: words(it), lang: state.lang }),
         sev ? el('span', { class: 'line-flag', text: it.flags.map((f) => RULES[f].title).join(' · ') }) : null));
   });
 
@@ -257,7 +272,8 @@ function show(n) {
     tape.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
   }
   const line = $('#now-line');
-  line.textContent = `“${it.say}”`;
+  line.textContent = `“${words(it)}”`;
+  line.lang = state.lang;
   line.classList.remove('is-pop'); void line.offsetWidth; line.classList.add('is-pop');
   const sev = worst(it.flags);
   line.dataset.sev = sev;
@@ -286,7 +302,7 @@ function pointAt(i) {
 function sayCurrent() {
   const it = show(state.pos);
   cue(worst(it.flags) === 'minor' ? '' : worst(it.flags));
-  speak(it.say, () => {
+  speak(words(it), () => {
     if (!state.playing) return;
     if (state.pos >= state.order.length - 1) { finishRun(); return; }
     state.pos += 1;
@@ -310,10 +326,13 @@ function stop() {
 function finishRun() {
   setPlaying(false);
   const { stats } = state.result;
-  $('#now-line').textContent = state.mode === 'all' ? 'That was the whole page.' : state.mode === 'tab' ? 'That is everything the keyboard can reach.' : 'Those are all the headings.';
+  const line = `${ui().end[state.mode]} ${state.mode === 'all' ? ui().summary(stats) : ''}`.trim();
+  $('#now-line').textContent = ui().end[state.mode];
   $('#now-line').dataset.sev = '';
   $('#now-meta').textContent = `${stats.clear} of ${stats.controls} controls made sense`;
   $('#now-meta').dataset.sev = '';
+  $('#live').textContent = line;
+  if (!state.muted) speak(line, () => {});
   if (!reduce) $('#verdict').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
@@ -325,8 +344,140 @@ function jump(n, andPlay = false) {
   if (andPlay || was) { setPlaying(true); sayCurrent(); } else {
     const it = show(state.pos);
     cue(worst(it.flags) === 'minor' ? '' : worst(it.flags));
-    speak(it.say, () => {});
+    speak(words(it), () => {});
   }
+}
+
+// ───────────────────────────── spoken interface ──────────────────
+// What Sunai itself says (not the page): help, the verdict, replies to commands.
+
+const SAY = {
+  en: {
+    summary: (st) => `${st.clear} of ${st.controls} links, buttons, fields and pictures made sense. ${st.bySeverity.blocker} blockers. ${st.unreachable} controls the keyboard cannot reach. ${st.headings} headings.`,
+    end: { all: 'That was the whole page.', tab: 'That is everything the keyboard can reach.', headings: 'Those are all the headings.' },
+    none: { all: 'Nothing to read.', tab: 'Nothing on this page can be reached with the keyboard.', headings: 'This page has no headings.' },
+    loaded: (name, n) => `Loaded ${name}. ${n} things to read. Press Space to play.`,
+    help: 'Sunai help. Press Space to play or pause. Left and right arrows move one item. R repeats. E reads everything, T reads only what the Tab key reaches, H reads the headings. S turns the screen on or off. Plus and minus change the speed. 1, 2 and 3 open the sample pages. L changes the reader language. V listens for a spoken command, such as read this, stop, next, headings, or summary. Press question mark to hear this again.',
+    listening: 'Listening', notHeard: 'I did not catch a command. Say help to hear what you can say.', noMic: 'Voice commands are not available in this browser. The keyboard does everything: press question mark for help.',
+    cannot: 'I only read pages aloud. This is a safe copy for listening, so I cannot fill in or submit it.',
+    lang: 'Reader language: English.', speed: (label) => `Speed: ${label}.`, screen: { on: 'Screen on.', off: 'Screen off.' },
+    mode: { all: 'Reading everything.', tab: 'Tab key only.', headings: 'Headings only.' },
+    muteOn: 'Sunai’s voice is off. Each line is sent to your screen reader instead.', muteOff: 'Sunai’s voice is on.',
+  },
+  hi: {
+    summary: (st) => `${st.controls} में से ${st.clear} लिंक, बटन, फ़ील्ड और चित्र समझ में आए। ${st.bySeverity.blocker} गंभीर रुकावटें। ${st.unreachable} नियंत्रण कीबोर्ड से नहीं पहुँचते। ${st.headings} शीर्षक।`,
+    end: { all: 'पूरा पेज यही था।', tab: 'कीबोर्ड बस यहीं तक पहुँचता है।', headings: 'सारे शीर्षक यही हैं।' },
+    none: { all: 'पढ़ने के लिए कुछ नहीं है।', tab: 'इस पेज पर कीबोर्ड से कुछ भी नहीं पहुँचता।', headings: 'इस पेज पर कोई शीर्षक नहीं है।' },
+    loaded: (name, n) => `${name} खुल गया। पढ़ने के लिए ${n} चीज़ें हैं। चलाने के लिए स्पेस दबाएँ।`,
+    help: 'सुनाई सहायता। चलाने या रोकने के लिए स्पेस दबाएँ। बाएँ और दाएँ तीर से एक चीज़ आगे या पीछे जाएँ। आर से दोहराएँ। ई से सब कुछ, टी से केवल टैब कुंजी वाली चीज़ें, एच से शीर्षक सुनें। एस से स्क्रीन चालू या बंद करें। प्लस और माइनस से गति बदलें। एक, दो, तीन से नमूना पेज खोलें। एल से भाषा बदलें। वी दबाकर बोलें: पढ़ो, रुको, अगला, शीर्षक, या नतीजा। यह दोबारा सुनने के लिए प्रश्नचिह्न दबाएँ।',
+    listening: 'सुन रहा हूँ', notHeard: 'कोई आदेश समझ नहीं आया। क्या बोल सकते हैं, यह जानने के लिए मदद बोलें।', noMic: 'इस ब्राउज़र में बोलकर आदेश देना उपलब्ध नहीं है। कीबोर्ड से सब कुछ हो सकता है।',
+    cannot: 'मैं केवल पेज पढ़कर सुनाता हूँ। यह सुनने के लिए एक सुरक्षित प्रति है, इसलिए मैं इसे भर या भेज नहीं सकता।',
+    lang: 'पढ़ने की भाषा: हिन्दी।', speed: (label) => `गति: ${label}।`, screen: { on: 'स्क्रीन चालू।', off: 'स्क्रीन बंद।' },
+    mode: { all: 'सब कुछ पढ़ रहा हूँ।', tab: 'केवल टैब कुंजी।', headings: 'केवल शीर्षक।' },
+    muteOn: 'सुनाई की आवाज़ बंद है। हर पंक्ति आपके स्क्रीन रीडर को भेजी जाएगी।', muteOff: 'सुनाई की आवाज़ चालू है।',
+  },
+  es: {
+    summary: (st) => `${st.clear} de ${st.controls} enlaces, botones, campos e imágenes se entendieron. ${st.bySeverity.blocker} bloqueos. ${st.unreachable} controles a los que el teclado no llega. ${st.headings} encabezados.`,
+    end: { all: 'Esa era toda la página.', tab: 'Eso es todo lo que alcanza el teclado.', headings: 'Esos son todos los encabezados.' },
+    none: { all: 'No hay nada que leer.', tab: 'Nada en esta página se alcanza con el teclado.', headings: 'Esta página no tiene encabezados.' },
+    loaded: (name, n) => `Se cargó ${name}. ${n} cosas para leer. Pulsa Espacio para reproducir.`,
+    help: 'Ayuda de Sunai. Pulsa Espacio para reproducir o pausar. Las flechas izquierda y derecha avanzan un elemento. R repite. E lee todo, T lee solo lo que alcanza la tecla Tab, H lee los encabezados. S enciende o apaga la pantalla. Más y menos cambian la velocidad. 1, 2 y 3 abren las páginas de ejemplo. L cambia el idioma del lector. V escucha una orden hablada, como lee, para, siguiente, encabezados o resumen. Pulsa el signo de interrogación para oír esto otra vez.',
+    listening: 'Escuchando', notHeard: 'No entendí ninguna orden. Di ayuda para oír lo que puedes decir.', noMic: 'Las órdenes de voz no están disponibles en este navegador. El teclado lo hace todo.',
+    cannot: 'Solo leo páginas en voz alta. Esta es una copia segura para escuchar, así que no puedo rellenarla ni enviarla.',
+    lang: 'Idioma del lector: español.', speed: (label) => `Velocidad: ${label}.`, screen: { on: 'Pantalla encendida.', off: 'Pantalla apagada.' },
+    mode: { all: 'Leyendo todo.', tab: 'Solo la tecla Tab.', headings: 'Solo encabezados.' },
+    muteOn: 'La voz de Sunai está apagada. Cada línea se envía a tu lector de pantalla.', muteOff: 'La voz de Sunai está encendida.',
+  },
+};
+const ui = () => SAY[state.lang] || SAY.en;
+
+/** Say something as Sunai itself, and show it under the player. */
+function tell(text, then = () => {}) {
+  hush();
+  setPlaying(false);
+  $('#heard-cmd').textContent = text;
+  $('#live').textContent = text;
+  if (state.muted) { then(); return; }
+  speak(text, then);
+}
+
+function setLang(code) {
+  state.lang = LANGS[code] ? code : 'en';
+  $('#lang').value = state.lang;
+  settleVoice();
+  if (state.result) { const pos = state.pos; renderTape(); state.pos = pos; if (pos >= 0) show(pos); renderIssues(); }
+}
+
+function nudgeSpeed(dir) {
+  const sel = $('#rate');
+  sel.selectedIndex = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + dir));
+  state.rate = Number(sel.value);
+  return sel.options[sel.selectedIndex].textContent;
+}
+
+function loadSample(id, autoplay = true) {
+  const s = SAMPLES.find((x) => x.id === id);
+  if (!s) return;
+  load(s.html, { sampleId: s.id, source: `sample: ${s.name}`, autoplay });
+}
+
+/** Carry out one command, from the keyboard or from speech. */
+function run(command) {
+  if (!command) { tell(ui().notHeard); return; }
+  const { cmd, arg } = command;
+  if (cmd === 'stop') stop();
+  else if (cmd === 'play') play();
+  else if (cmd === 'next') jump(state.pos + 1);
+  else if (cmd === 'prev') jump(state.pos - 1);
+  else if (cmd === 'repeat') jump(Math.max(0, state.pos));
+  else if (cmd === 'restart') { stop(); state.pos = -1; play(); }
+  else if (cmd === 'mode') { setMode(arg); tell(state.order.length ? ui().mode[arg] : ui().none[arg], () => { if (state.order.length) play(); }); }
+  else if (cmd === 'screen') { setCurtain(arg === 'off'); tell(ui().screen[arg]); }
+  else if (cmd === 'speed') { const label = nudgeSpeed(arg); const was = state.playing; tell(ui().speed(label), () => { if (was) play(); }); }
+  else if (cmd === 'summary') { if (state.result) tell(ui().summary(state.result.stats)); }
+  else if (cmd === 'open') loadSample(arg);
+  else if (cmd === 'lang') { setLang(arg); tell(ui().lang); }
+  else if (cmd === 'help') tell(ui().help);
+  else if (cmd === 'cannot') tell(ui().cannot);
+}
+
+// ───────────────────────────── voice commands ────────────────────
+
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let listening = null;
+
+function listenForCommand() {
+  if (listening) { listening.abort(); return; }
+  if (!Recognition) { tell(ui().noMic); return; }
+  const wasPlaying = state.playing;
+  stop(); // so Sunai does not hear itself
+  const rec = new Recognition();
+  rec.lang = { en: 'en-IN', hi: 'hi-IN', es: 'es-ES' }[state.lang];
+  rec.interimResults = false;
+  rec.maxAlternatives = 3;
+  let handled = false;
+  const mic = $('#mic');
+  rec.onstart = () => { mic.setAttribute('aria-pressed', 'true'); $('#mic-label').textContent = `${ui().listening}…`; cue(''); };
+  rec.onresult = (e) => {
+    handled = true;
+    const heard = [...e.results[0]].map((alt) => alt.transcript);
+    const command = heard.map(parseCommand).find(Boolean) || null;
+    $('#heard-cmd').textContent = `“${heard[0]}”`;
+    run(command);
+  };
+  rec.onerror = (e) => {
+    handled = true;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') tell('The microphone is blocked for this site. Allow it in the address bar, or use the keyboard.');
+    else if (e.error !== 'aborted') tell(ui().notHeard, () => { if (wasPlaying) play(); });
+  };
+  rec.onend = () => {
+    listening = null;
+    mic.setAttribute('aria-pressed', 'false');
+    $('#mic-label').textContent = 'Voice command';
+    if (!handled && wasPlaying) play();
+  };
+  listening = rec;
+  try { rec.start(); } catch { listening = null; tell(ui().noMic); }
 }
 
 // ───────────────────────────── curtain ───────────────────────────
@@ -391,7 +542,7 @@ function renderIssues() {
   const cards = groups.map((g, k) => {
     const heard = g.hits.filter((h) => h.item !== null).slice(0, 6).map((h) =>
       el('li', {}, el('button', { type: 'button', class: 'heard-btn', onclick: () => goToItem(h.item) },
-        el('span', { class: 'heard-quote', text: `“${items[h.item].say}”` }),
+        el('span', { class: 'heard-quote', text: `“${words(items[h.item])}”` }),
         el('span', { class: 'heard-go', text: 'hear it' }))));
     const more = g.hits.length - heard.length;
     const card = el('article', { class: `issue is-${g.sev}` },
@@ -540,12 +691,48 @@ function init() {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   });
 
-  // Keyboard: space plays, arrows step, like a screen reader's reading keys.
+  // Language, voice commands, own screen reader, spoken help.
+  $('#lang').addEventListener('change', (e) => { const was = state.playing; setLang(e.target.value); if (was) jump(state.pos, true); });
+  $('#mic').addEventListener('click', listenForCommand);
+  $('#help-btn').addEventListener('click', () => tell(ui().help));
+  const setMuted = (on) => {
+    state.muted = on;
+    $('#mute').setAttribute('aria-pressed', String(on));
+    hush();
+    $('#live').textContent = on ? ui().muteOn : ui().muteOff;
+    $('#heard-cmd').textContent = on ? ui().muteOn : ui().muteOff;
+    if (!on) speak(ui().muteOff, () => {});
+  };
+  $('#mute').addEventListener('click', () => setMuted(!state.muted));
+
+  // Keyboard: every action has a single key, so the page works without sight
+  // or a mouse. Keys are ignored while typing in a field.
   addEventListener('keydown', (e) => {
-    if (e.target.closest('input, textarea, select, button, a') || e.metaKey || e.ctrlKey || e.altKey || !state.result) return;
-    if (e.key === ' ') { e.preventDefault(); state.playing ? stop() : play(); }
-    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); jump(state.pos + 1); }
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); jump(state.pos - 1); }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const typing = e.target.closest('input, textarea, select');
+    if (typing) return;
+    const onControl = e.target.closest('button, a, summary');
+    const k = e.key;
+    if (k === ' ' || k === 'Enter') { if (onControl) return; e.preventDefault(); state.playing ? stop() : play(); return; }
+    const lower = k.toLowerCase();
+    const map = {
+      arrowright: { cmd: 'next' }, arrowdown: { cmd: 'next' }, arrowleft: { cmd: 'prev' }, arrowup: { cmd: 'prev' },
+      k: { cmd: state.playing ? 'stop' : 'play' }, r: { cmd: 'repeat' },
+      e: { cmd: 'mode', arg: 'all' }, t: { cmd: 'mode', arg: 'tab' }, h: { cmd: 'mode', arg: 'headings' },
+      s: { cmd: 'screen', arg: $('#stage').classList.contains('is-dark') ? 'on' : 'off' },
+      '+': { cmd: 'speed', arg: 1 }, '=': { cmd: 'speed', arg: 1 }, '-': { cmd: 'speed', arg: -1 },
+      1: { cmd: 'open', arg: SAMPLES[0].id }, 2: { cmd: 'open', arg: SAMPLES[1].id }, 3: { cmd: 'open', arg: SAMPLES[2].id },
+      '?': { cmd: 'help' }, '/': { cmd: 'help' },
+    };
+    if (lower === 'v') { e.preventDefault(); listenForCommand(); return; }
+    if (lower === 'm') { e.preventDefault(); setMuted(!state.muted); return; }
+    if (lower === 'l') { e.preventDefault(); const codes = Object.keys(LANGS); setLang(codes[(codes.indexOf(state.lang) + 1) % codes.length]); tell(ui().lang); return; }
+    if (lower === 'escape') { stop(); return; }
+    const command = map[lower];
+    if (!command) return;
+    if (lower.startsWith('arrow') && e.target.closest('summary, [role="group"]')) return;
+    e.preventDefault();
+    run(command);
   });
 
   addEventListener('pagehide', hush);
@@ -557,7 +744,7 @@ function init() {
   $$('.section-head, .steps li, .limits li, .why, .deck, .picker').forEach((n) => { n.classList.add('reveal'); io.observe(n); });
 
   // Something on screen before the first click.
-  load(SAMPLES[0].html, { sampleId: SAMPLES[0].id, source: `sample: ${SAMPLES[0].name}` });
+  load(SAMPLES[0].html, { sampleId: SAMPLES[0].id, source: `sample: ${SAMPLES[0].name}`, announce: false });
 }
 
 init();
