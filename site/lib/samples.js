@@ -29,7 +29,7 @@ export const SAMPLES = [
   {
     id: 'rail-broken',
     name: 'Train booking form',
-    note: 'As it is often shipped',
+    note: 'A typical form, with typical faults',
     tone: 'bad',
     html: `<!doctype html>
 <html>
@@ -73,11 +73,11 @@ export const SAMPLES = [
   {
     id: 'rail-fixed',
     name: 'The same form, repaired',
-    note: 'Looks identical on screen',
+    note: 'Same layout, visible labels added',
     tone: 'good',
     html: `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Book a ticket – RailYatra</title><style>${CSS} h1.big,h2.sub{font-family:inherit}</style></head>
+<head><meta charset="utf-8"><title>Book a ticket – RailYatra</title><style>${CSS} h1.big,h2.sub{font-family:inherit} .row{align-items:flex-end}</style></head>
 <body>
   <header class="bar">
     <img src="${pic('RailYatra', '#f2b233', '#17324d')}" alt="RailYatra">
@@ -93,25 +93,25 @@ export const SAMPLES = [
     <form>
       <h2 class="sub">Journey</h2>
       <div class="row">
-        <input type="text" placeholder="From" aria-label="From station" required>
+        <div class="col"><label class="t" for="from">From station</label><input id="from" type="text" required></div>
         <button type="button" class="ic" aria-label="Swap From and To stations">${SWAP}</button>
-        <input type="text" placeholder="To" aria-label="To station" required>
+        <div class="col"><label class="t" for="to">To station</label><input id="to" type="text" required></div>
       </div>
       <div class="row">
-        <input type="text" aria-label="Date of journey, day month year" required>
+        <div class="col"><label class="t" for="date">Date of journey (DD/MM/YYYY)</label><input id="date" type="text" required></div>
         <button type="button" class="ic" aria-label="Open calendar">${CAL}</button>
-        <select aria-label="Class"><option>All classes</option><option>Sleeper</option><option>AC 3 tier</option></select>
+        <div class="col"><label class="t" for="class">Class</label><select id="class"><option>All classes</option><option>Sleeper</option><option>AC 3 tier</option></select></div>
       </div>
       <h2 class="sub">Passenger</h2>
       <div class="row">
-        <input type="text" placeholder="Full name" aria-label="Passenger full name" required>
-        <input type="text" placeholder="Age" aria-label="Passenger age in years" required>
+        <div class="col"><label class="t" for="pname">Full name</label><input id="pname" type="text" required></div>
+        <div class="col"><label class="t" for="age">Age in years</label><input id="age" type="text" required></div>
       </div>
       <div class="row">
-        <img src="${pic('k7Xp2', '#e9e4d6', '#1d1b17', 110, 40)}" alt="Security code shown as a picture. Use the audio code link if you cannot see it.">
-        <input type="text" aria-label="Security code" required>
+        <img src="${pic('k7Xp2', '#e9e4d6', '#1d1b17', 110, 40)}" alt="Security code shown as a picture">
+        <div class="col"><label class="t" for="code">Security code</label><input id="code" type="text" required></div>
       </div>
-      <p class="note"><a href="/audio-code">Hear the security code instead</a></p>
+      <p class="note"><a href="/audio-code">Hear the security code instead</a>. The better repair is to remove the picture code altogether.</p>
       <button type="submit" class="go">Search trains</button>
     </form>
     <p class="note"><a href="/refunds">Read the cancellation charges</a>. <a href="/concession">Senior citizen concession rules</a>.</p>
