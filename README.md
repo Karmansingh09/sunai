@@ -14,6 +14,8 @@ That is a train booking form. It looks fine on screen. Sunai then lists every
 link, button, field and picture that could not be understood by ear, why it
 hurts, and the line of HTML that fixes it.
 
+![Sunai](docs/hero.png)
+
 ![The player, with the page preview on the right](docs/player.png)
 
 ## What it does
@@ -32,6 +34,15 @@ hurts, and the line of HTML that fixes it.
   make sense when heard".
 - **Problems, worst first,** each with the words that were heard, the reason,
   the WCAG rule and a fix. Export as Markdown for an issue tracker.
+- **Reader languages:** English, Hindi and Spanish. The reader's own words
+  ("बटन", "लिंक", "शीर्षक स्तर 1") and its voice change; the page's text is read
+  as written.
+- **Usable without sight or a mouse.** Every action has one key (Space, arrows,
+  E/T/H, S, +/−, 1–3, L, ?), the verdict and the help are spoken, and people
+  who already run a screen reader can switch Sunai's voice off and have each
+  line sent to their own reader instead.
+- **Voice commands.** Press V and say "read this", "stop", "next", "headings",
+  "open the sale page", "summary", or the same in Hindi ("पढ़ो", "रुको", "अगला").
 - **Three ways to give it a page:** built-in samples (a broken form, the same
   form repaired, a shop page), pasted HTML or an .html file, and a bookmark
   button that sends whatever page you are on to Sunai in a new tab.
@@ -84,7 +95,7 @@ The full list is the `RULES` table at the top of the engine.
 git clone https://github.com/Karmansingh09/sunai
 cd sunai
 npm install        # one small test dependency
-npm test           # 21 tests
+npm test           # 23 tests
 npm run serve      # http://localhost:4174
 ```
 
@@ -102,12 +113,17 @@ serious problem there.
   with pages built by script, because it sends the page as it is after loading.
 - **It cannot fetch a web address,** because browsers stop one site reading
   another.
+- **Voice commands rely on the browser.** Reading aloud is done on the device.
+  Recognising a spoken command is done by the browser's speech service, which
+  in Chrome sends that short recording to Google. It listens only after you
+  press the button. Commands control the reading; Sunai never fills in or
+  submits the page it reads.
 - **A clean result is a start.** Colour contrast, focus visibility, error
   messages and timing are outside what it hears. Test with real assistive
   software and with disabled users.
 
 ## Built for
 
-hack-mas 2026 (Devfolio), 30–31 December 2026. Sample pages use invented names.
-Fonts are Instrument Serif and IBM Plex, under the SIL Open Font License. Code
+hack-mas 2026 (Devfolio), 30–31 December 2026. The look borrows from things made to be found without sight: station tactile paving, braille cells, and high-contrast black and yellow. Sample pages use invented names.
+Text is set in Atkinson Hyperlegible and IBM Plex Mono, both under the SIL Open Font License. Code
 is MIT licensed.
