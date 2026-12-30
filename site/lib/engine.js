@@ -28,13 +28,13 @@ export const RULES = {
   'fake-button': {
     sev: 'blocker', wcag: '2.1.1',
     title: 'Clickable element a keyboard cannot reach',
-    why: 'It is read as plain text and the Tab key skips it, so it cannot be pressed without a mouse.',
+    why: 'The Tab key never stops on it, so it cannot be pressed from a keyboard. Some screen readers call it "clickable"; others read it as plain text.',
     fix: '<button type="button">Search trains</button>',
   },
   'img-no-alt': {
     sev: 'serious', wcag: '1.1.1',
     title: 'Image with no description',
-    why: 'The reader reads the file name instead, which is usually meaningless.',
+    why: 'Many readers fall back to the file name; others skip the picture. Either way the listener gets nothing.',
     fix: '<img src="…" alt="Platform map of the station">\n<!-- or alt="" if it is decoration -->',
   },
   'img-bad-alt': {
@@ -230,6 +230,39 @@ const fileOf = (url) => {
   return last.length > 40 ? `${last.slice(0, 40)}…` : last;
 };
 
+/** A short CSS path to an element, at most three levels, for "where is it". */
+function selectorOf(el) {
+  const parts = [];
+  for (let n = el; n && n.nodeType === 1 && parts.length < 3; n = n.parentNode) {
+    const t = tagOf(n);
+    if (t === 'html' || t === 'body') break;
+    const id = attr(n, 'id');
+    if (id && /^[A-Za-z][\w-]*$/.test(id)) { parts.unshift(`${t}#${id}`); break; }
+    const cls = clean(attr(n, 'class')).split(' ').filter((c) => /^[A-Za-z][\w-]*$/.test(c)).slice(0, 2).map((c) => `.${c}`).join('');
+    let nth = '';
+    if (!cls && n.parentNode?.childNodes) {
+      const same = [...n.parentNode.childNodes].filter((c) => c.nodeType === 1 && tagOf(c) === t);
+      if (same.length > 1) nth = `:nth-of-type(${same.indexOf(n) + 1})`;
+    }
+    parts.unshift(`${t}${cls}${nth}`);
+  }
+  return parts.join(' > ');
+}
+
+/** The element's own opening tag, shortened, so a developer can search for it. */
+function snippetOf(el) {
+  const t = tagOf(el);
+  const attrs = [...(el.attributes || [])]
+    .filter((a) => !/^data-sunai/.test(a.name))
+    .map((a) => { const name = a.name.replace(/^data-on-/, 'on'); const v = a.value.length > 40 ? `${a.value.slice(0, 40)}…` : a.value; return v === '' ? name : `${name}="${v}"`; })
+    .join(' ');
+  const open = `<${t}${attrs ? ` ${attrs}` : ''}>`;
+  return open.length > 160 ? `${open.slice(0, 159)}…` : open;
+}
+
+const INTERACTIVE = 'a[href], button, input, select, textarea, [tabindex], [role=button], [role=link]';
+const hasClick = (el) => el.hasAttribute('onclick') || el.hasAttribute('data-on-click');
+
 const isFocusable = (el) => {
   const ti = attr(el, 'tabindex');
   if (ti !== null && Number(ti) < 0) return false;
@@ -272,6 +305,7 @@ export function listen(doc) {
     const item = { i: items.length, kind, t, flags: [], focusable: false, ...extra };
     item.say = phrase(item, 'en');
     mark(el, item.i);
+    if (el) { item.sel = selectorOf(el); item.html = snippetOf(el); }
     items.push(item);
     if (el && item.focusable) {
       const ti = Number(attr(el, 'tabindex'));
@@ -287,7 +321,10 @@ export function listen(doc) {
   const explicitRole = (el) => clean(attr(el, 'role')).toLowerCase().split(' ')[0] || '';
 
   function walk(el) {
+    const closed = tagOf(el) === 'details' && !el.hasAttribute('open');
     for (const node of el.childNodes) {
+      // A closed <details> shows only its summary.
+      if (closed && !(node.nodeType === 1 && tagOf(node) === 'summary')) continue;
       if (node.nodeType === 3) {
         if (clean(node.textContent)) { buf.push(node.textContent); bufEl ??= el; }
       } else if (node.nodeType === 1) visit(node);
@@ -301,7 +338,9 @@ export function listen(doc) {
     if (role === 'presentation' || role === 'none') { if (t !== 'img' && t !== 'svg') walk(el); return; }
 
     // Something made clickable with script but never made reachable.
-    if ((el.hasAttribute('onclick') || el.hasAttribute('data-on-click')) && !CONTROLS.has(t) && !WIDGET_ROLES.has(role) && attr(el, 'tabindex') === null) {
+    const bareAnchor = t === 'a' && !el.hasAttribute('href');
+    if (hasClick(el) && (bareAnchor || !CONTROLS.has(t)) && !WIDGET_ROLES.has(role) && attr(el, 'tabindex') === null
+      && !el.querySelector(INTERACTIVE) && contentText(el).length <= 80) {
       const text = contentText(el);
       const item = push(el, 'fake', [text || W('unlabelled')], { name: text });
       flag(item, 'fake-button', text);
@@ -353,7 +392,8 @@ export function listen(doc) {
       else if (inputType === 'file') what = [W('file')];
       else if (inputType === 'date') what = [W('date')];
       const required = el.hasAttribute('required') || attr(el, 'aria-required') === 'true';
-      const item = push(el, 'field', [name, ...what, required && W('required')], { name, focusable: isFocusable(el) });
+      const radioGroup = inputType === 'radio' && attr(el, 'name') ? `radio:${attr(el, 'name')}` : undefined;
+      const item = push(el, 'field', [name, ...what, required && W('required')], { name, focusable: isFocusable(el), radioGroup });
       if (!named) flag(item, 'field-no-label');
       else if (named.from === 'placeholder') flag(item, 'field-placeholder-only', name);
       return;
@@ -392,8 +432,13 @@ export function listen(doc) {
     }
 
     if (t === 'label') {
-      // The label's text is spoken as the name of its control, not twice.
-      for (const c of el.querySelectorAll('input, select, textarea, button')) visit(c);
+      const inside = [...el.querySelectorAll('input, select, textarea, button')];
+      const forId = attr(el, 'for');
+      const target = forId ? doc.getElementById(forId) : null;
+      // A label that names a control is spoken as that control's name, not twice.
+      // A label attached to nothing is just text, and is read as text.
+      if (!inside.length && !target) { flush(); walk(el); flush(); return; }
+      for (const c of inside) visit(c);
       return;
     }
 
@@ -454,7 +499,12 @@ export function listen(doc) {
   }
 
   // What the Tab key visits: forced order first, then the order in the markup.
-  const focusable = items.filter((it) => it.focusable);
+  const seenRadio = new Set();
+  const focusable = items.filter((it) => {
+    if (!it.focusable) return false;
+    if (it.radioGroup) { if (seenRadio.has(it.radioGroup)) return false; seenRadio.add(it.radioGroup); }
+    return true;
+  });
   const tabOrder = [
     ...focusable.filter((it) => it.tabindex > 0).sort((a, b) => a.tabindex - b.tabindex || a.i - b.i),
     ...focusable.filter((it) => !(it.tabindex > 0)),
@@ -561,7 +611,9 @@ export function toMarkdown(result, source = 'pasted HTML') {
   for (const g of groupIssues(result.issues)) {
     lines.push(`## ${g.title} (${g.hits.length}) — ${g.sev}, WCAG ${g.wcag}`, '', g.why, '');
     for (const hit of g.hits.slice(0, 12)) {
-      if (hit.item !== null) lines.push(`- heard as: "${items[hit.item].say}"`);
+      if (hit.item === null) continue;
+      const it = items[hit.item];
+      lines.push(`- heard as: "${it.say}"${it.sel ? `\n  - where: \`${it.sel}\`` : ''}${it.html ? `\n  - element: \`${it.html}\`` : ''}`);
     }
     if (g.hits.length > 12) lines.push(`- and ${g.hits.length - 12} more`);
     lines.push('', 'Fix:', '', '```html', g.fix, '```', '');

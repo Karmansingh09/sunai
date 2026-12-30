@@ -200,3 +200,40 @@ test('voice commands: English, Hindi and Hinglish map to the same actions', asyn
   assert.equal(c('table tennis'), null);
   assert.equal(c(''), null);
 });
+
+test('a clickable wrapper does not swallow the real controls inside it', () => {
+  const r = hear('<div onclick="track()"><h2>Offers</h2><a href="/o">See offers</a><input type="text"><button></button></div>');
+  assert.deepEqual(says(r).slice(1), ['heading level 2, Offers', 'link, See offers', 'edit text', 'button']);
+  assert.deepEqual(rules(r).filter((x) => !x.startsWith('page-')), ['field-no-label', 'button-no-name']);
+  assert.equal(r.tabOrder.length, 3);
+});
+
+test('a link with a click handler and no address cannot be reached', () => {
+  const r = hear('<a onclick="go()">Next page</a>');
+  assert.equal(r.items[1].kind, 'fake');
+  assert.deepEqual(r.tabOrder, []);
+});
+
+test('a closed details reads only its summary; an open one reads everything', () => {
+  assert.deepEqual(says(hear('<details><summary>Fare rules</summary><p>Hidden text</p></details>')).slice(1), ['Fare rules, button']);
+  assert.ok(says(hear('<details open><summary>Fare rules</summary><p>Shown text</p></details>')).includes('Shown text'));
+});
+
+test('a label attached to nothing is read as text, not dropped', () => {
+  const r = hear('<label>Date of journey</label><input type="text">');
+  assert.deepEqual(says(r).slice(1), ['Date of journey', 'edit text']);
+  assert.deepEqual(rules(r), ['field-no-label']);
+});
+
+test('radio buttons that share a name are one stop for the Tab key', () => {
+  const r = hear('<label><input type="radio" name="berth"> Lower</label><label><input type="radio" name="berth"> Upper</label><button>Go</button>');
+  assert.equal(r.tabOrder.length, 2);
+});
+
+test('each announced element records where it is and its own markup', () => {
+  const r = hear('<form id="book"><div class="row"><input type="text" placeholder="From"></div></form>');
+  const field = r.items.find((i) => i.kind === 'field');
+  assert.equal(field.sel, 'form#book > div.row > input');
+  assert.equal(field.html, '<input type="text" placeholder="From">');
+  assert.ok(toMarkdown(r).includes('where: `form#book > div.row > input`'));
+});
