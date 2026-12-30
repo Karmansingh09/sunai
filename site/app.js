@@ -153,10 +153,11 @@ function sanitiseForPreview(doc) {
   return `<!doctype html>${doc.documentElement.outerHTML}`;
 }
 
-function load(html, { sampleId = null, source = 'pasted HTML', autoplay = false } = {}) {
+function load(html, { sampleId = null, source = 'pasted HTML', autoplay = false, css = '' } = {}) {
   stop();
   const doc = parse(html);
   const result = sampleId ? withFileNames(doc, listen) : listen(doc);
+  if (css) { const sheet = doc.createElement('style'); sheet.textContent = css; (doc.head || doc.documentElement).append(sheet); }
   state.result = result;
   state.source = source;
   state.sampleId = sampleId;
@@ -499,6 +500,31 @@ function init() {
     $('#own-html').value = text.slice(0, 200_000);
     runOwn(text, `file: ${file.name}`);
   });
+
+  // Bookmarklet: run on any site, it opens Sunai and hands over that page's
+  // current HTML (and the style rules it is allowed to read) tab to tab.
+  const home = location.origin + location.pathname;
+  const marklet = `(()=>{const u=${JSON.stringify(home)},w=open(u+'?from=page#listen');if(!w){alert('Allow pop-ups for this site, then click again.');return}let c='';for(const s of document.styleSheets){try{for(const r of s.cssRules){c+=r.cssText+'\\n';if(c.length>4e5)break}}catch(e){}}const h='<!doctype html>'+document.documentElement.outerHTML,f=e=>{if(e.source===w&&e.data==='sunai-ready'){w.postMessage({sunai:h,css:c,url:location.href},new URL(u).origin);removeEventListener('message',f)}};addEventListener('message',f)})()`;
+  const link = $('#bookmarklet');
+  link.setAttribute('href', `javascript:${encodeURIComponent(marklet)}`);
+  link.addEventListener('click', (e) => { e.preventDefault(); $('#marklet-status').textContent = 'Drag it to your bookmarks bar; clicking it here does nothing. Press Ctrl+Shift+B if the bar is hidden.'; });
+
+  if (new URLSearchParams(location.search).get('from') === 'page' && window.opener) {
+    let got = false;
+    addEventListener('message', (e) => {
+      if (got || e.source !== window.opener || typeof e.data?.sunai !== 'string') return;
+      got = true;
+      const html = e.data.sunai.slice(0, 3_000_000);
+      let from = 'another tab';
+      try { from = new URL(String(e.data.url)).href.slice(0, 200); } catch { /* keep the default */ }
+      load(html, { source: from, css: typeof e.data.css === 'string' ? e.data.css.slice(0, 400_000) : '' });
+      $('#now-line').textContent = 'Got the page. Press play.';
+      history.replaceState(null, '', `${location.pathname}#listen`);
+    });
+    let tries = 0;
+    const knock = () => { if (got || tries++ > 25) return; try { window.opener.postMessage('sunai-ready', '*'); } catch { /* opener gone */ } setTimeout(knock, 200); };
+    knock();
+  }
 
   // Report.
   const report = () => toMarkdown(state.result, state.source);
