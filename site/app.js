@@ -2,6 +2,7 @@ import { listen, groupIssues, toMarkdown, RULES, phrase, LANGS } from './lib/eng
 import { parseCommand } from './lib/commands.js';
 import { SAMPLES, withFileNames } from './lib/samples.js';
 import { SYMPTOMS, buildLetter, mailtoFor } from './lib/letter.js';
+import { repair, tally, repairBookmark } from './lib/repair.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -30,6 +31,11 @@ const SEV_WORD = { blocker: 'Blocks the task', serious: 'Serious', minor: 'Minor
 
 const state = {
   result: null,
+  html: '',       // the page as it was given, before any repair
+  css: '',
+  fixed: null,    // what the repair changed, or null if it has not run
+  before: null,   // stats before the repair
+  fixedHtml: '',
   source: '',
   sampleId: null,
   mode: 'all',
@@ -159,26 +165,40 @@ function sanitiseForPreview(doc) {
   ref.setAttribute('name', 'referrer'); ref.setAttribute('content', 'no-referrer');
   head.prepend(ref);
   const style = doc.createElement('style');
-  style.textContent = '[data-sunai-on]{outline:4px solid #0c0c0b !important;outline-offset:3px !important;box-shadow:0 0 0 9px #ffd21f !important;scroll-margin:80px}';
+  style.textContent = '[data-sunai-fixed]{outline:3px dashed #0a7a3c !important;outline-offset:2px !important}[data-sunai-on]{outline:4px solid #0c0c0b !important;outline-offset:3px !important;box-shadow:0 0 0 9px #ffd21f !important;scroll-margin:80px}';
   head.append(style);
   return `<!doctype html>${doc.documentElement.outerHTML}`;
 }
 
-function load(html, { sampleId = null, source = 'pasted HTML', css = '' } = {}) {
+function load(html, { sampleId = null, source = 'pasted HTML', css = '', fix = false } = {}) {
   stop();
   const doc = parse(html);
-  const result = sampleId ? withFileNames(doc, listen) : listen(doc);
+  let changes = null;
+  let fixedHtml = '';
+  const run = (d) => {
+    if (fix) {
+      changes = repair(d);
+      fixedHtml = `<!doctype html>\n${d.documentElement.outerHTML}`.replace(/(\s)data-on-([a-z]+)(\s*=)/g, '$1on$2$3').replace(/\sdata-sunai-fixed="[^"]*"/g, '');
+    }
+    return listen(d);
+  };
+  const result = sampleId ? withFileNames(doc, run) : run(doc);
+  if (fix) { const plain = parse(html); state.before = (sampleId ? withFileNames(plain, listen) : listen(plain)).stats; } else state.before = null;
+  state.html = html;
+  state.css = css;
+  state.fixed = changes;
+  state.fixedHtml = fixedHtml;
   if (css) { const sheet = doc.createElement('style'); sheet.textContent = css; (doc.head || doc.documentElement).append(sheet); }
   state.result = result;
   state.source = source;
   state.sampleId = sampleId;
   $('#preview').srcdoc = sanitiseForPreview(doc);
-  setCover(true);
+  setCover(!fix);
   $$('#samples .text-btn').forEach((c) => { const on = c.dataset.id === sampleId; c.classList.toggle('is-on', on); c.setAttribute('aria-pressed', String(on)); });
   setMode('all');
   renderVerdict();
   renderIssues();
-  $('#now-line').textContent = result.items.length > 1 ? 'Ready. Press play, or turn the lights off.' : 'This page has nothing to read.';
+  $('#now-line').textContent = result.items.length <= 1 ? 'This page has nothing to read.' : fix ? 'Repaired. Press play to hear the difference.' : 'Ready. Press play, or turn the lights off.';
   $('#now-line').dataset.fault = '';
   $('#now-meta').textContent = `${result.items.length} things to read. ${result.tabOrder.length} stops for the Tab key.`;
   $('#now-meta').dataset.fault = '';
@@ -251,6 +271,7 @@ function renderTape() {
 
 function setPlaying(on) {
   state.playing = on;
+  document.body.classList.toggle('is-playing', on);
   $('#play').classList.toggle('is-playing', on);
   $('#play').setAttribute('aria-label', on ? 'Pause' : 'Play');
   $('#dark-pause').textContent = on ? 'Pause' : 'Play';
@@ -382,7 +403,8 @@ function endDark() {
   $('#dark-show').hidden = true;
   const end = $('#dark-end');
   end.hidden = false;
-  end.textContent = state.sampleId === 'rail-broken' ? 'That was the whole form. Could you have booked the ticket?'
+  end.textContent = state.fixed ? 'That was the same page, after Sunai repaired it.'
+    : state.sampleId === 'rail-broken' ? 'That was the whole form. Could you have booked the ticket?'
     : state.sampleId === 'rail-fixed' ? 'Same form. Only the markup changed.'
       : 'That was the whole page. Could you have used it?';
   $('#dark-on').textContent = 'Lights on';
@@ -418,16 +440,65 @@ function setCover(covered) {
 function renderVerdict() {
   const { stats } = state.result;
   const lost = stats.controls - stats.clear;
-  $('#verdict').dataset.tone = lost ? 'bad' : 'good';
-  $('#v-head').textContent = `${stats.clear} of ${stats.controls} made sense.`;
+  const fixed = state.fixed;
+  $('#verdict').dataset.tone = lost && !fixed ? 'bad' : 'good';
   const headings = stats.headings === 0 ? 'There are no headings to skim by.' : `There ${stats.headings === 1 ? 'is 1 heading' : `are ${stats.headings} headings`} to skim by.`;
-  $('#v-text').textContent = lost === 0
-    ? `Every link, button, field and picture said what it was. ${headings}`
-    : `The other ${lost} link${lost === 1 ? '' : 's'}, buttons, fields or pictures could not be identified by ear. ${stats.unreachable ? `${stats.unreachable} cannot be reached with the Tab key. ` : ''}${headings}`;
+  if (fixed) {
+    const t = tally(fixed);
+    $('#v-head').textContent = `${state.before.clear} → ${stats.clear} of ${stats.controls} make sense.`;
+    $('#v-text').textContent = fixed.length
+      ? `Sunai repaired this page without its developer: ${t.names} given a name, ${t.reach} made reachable by keyboard, ${t.headings} heading${t.headings === 1 ? '' : 's'} found. ${lost ? `${lost} it could not guess.` : 'Nothing is left unnamed.'}`
+      : 'Sunai found nothing here it could repair by itself. What is left needs the people who run the site.';
+  } else {
+    $('#v-head').textContent = `${stats.clear} of ${stats.controls} made sense.`;
+    $('#v-text').textContent = lost === 0
+      ? `Every link, button, field and picture said what it was. ${headings}`
+      : `The other ${lost} link${lost === 1 ? '' : 's'}, buttons, fields or pictures could not be identified by ear. ${stats.unreachable ? `${stats.unreachable} cannot be reached with the Tab key. ` : ''}${headings}`;
+  }
+  $('#v-fix').hidden = !!fixed || (lost === 0 && stats.headings > 0 && stats.unreachable === 0);
+  $('#v-hear').hidden = !fixed || !fixed.length;
+  $('#v-save').hidden = !fixed || !fixed.length || !!state.sampleId;
+  $('#fix-box').hidden = !fixed || !fixed.length;
+  $('#fix-note').hidden = !fixed || !fixed.length;
+  if (fixed) {
+    $('#fix-sum').textContent = `What Sunai changed (${fixed.length})`;
+    const verb = { name: 'Named', reach: 'Made reachable', order: 'Put back in Tab order', heading: 'Made a heading', title: 'Page title set' };
+    $('#fix-list').replaceChildren(...fixed.map((c) => el('li', {},
+      el('b', { text: `${verb[c.type]}${c.name ? ': ' : ''}` }), c.name ? el('q', { text: c.name }) : null,
+      el('span', { class: 'small', text: c.type === 'name' || c.type === 'title' ? ` from ${c.from}` : ` (${c.from})` }))));
+  }
   const next = $('#v-next');
-  const pair = state.sampleId === 'rail-broken' ? ['rail-fixed', 'Now hear the same form, repaired'] : state.sampleId === 'rail-fixed' ? ['rail-broken', 'Hear the broken form again'] : null;
+  const pair = fixed && state.sampleId === 'rail-broken' ? ['rail-fixed', 'Hear it fixed properly by a developer']
+    : state.sampleId === 'rail-fixed' ? ['rail-broken', 'Hear the broken form again'] : null;
   next.hidden = !pair;
   if (pair) { next.textContent = pair[1]; next.dataset.go = pair[0]; }
+}
+
+/** Repair the loaded page, then show the studs turning into bars. */
+function fixPage() {
+  if (!state.result || state.fixed) return;
+  const was = orderFor('all').map((i) => isFault(state.result.items[i]));
+  load(state.html, { sampleId: state.sampleId, source: state.source, css: state.css, fix: true });
+  const { stats } = state.result;
+  const done = `Repaired. ${stats.clear} of ${stats.controls} now make sense. ${state.fixed.length} changes.`;
+  const marks = $$('#strip i');
+  const head = $('#v-head');
+  if (reduce || marks.length !== was.length) { $('#say').textContent = done; head.focus({ preventScroll: true }); return; }
+  const now = marks.map((m) => m.classList.contains('is-fault'));
+  marks.forEach((m, k) => m.classList.toggle('is-fault', was[k]));
+  $('#strip').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  let delay = 500;
+  marks.forEach((m, k) => {
+    if (was[k] === now[k]) return;
+    setTimeout(() => { m.classList.toggle('is-fault', now[k]); m.classList.add('is-flip'); cue(''); }, delay);
+    delay += 110;
+  });
+  setTimeout(() => {
+    $('#say').textContent = done;
+    head.classList.remove('is-pop'); void head.offsetWidth; head.classList.add('is-pop');
+    head.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    head.focus({ preventScroll: true });
+  }, delay + 500);
 }
 
 // ───────────────────────────── problems ──────────────────────────
@@ -686,6 +757,9 @@ function init() {
   dark().addEventListener('cancel', (e) => { e.preventDefault(); closeDark(); }); // Esc
   dark().addEventListener('close', closeDark);
   $('#v-next').addEventListener('click', (e) => { loadSample(e.currentTarget.dataset.go); openDark(); });
+  $('#v-fix').addEventListener('click', fixPage);
+  $('#v-hear').addEventListener('click', openDark);
+  $('#v-save').addEventListener('click', () => saveText(state.fixedHtml, 'repaired-page.html', 'text/html'));
 
   // The same thing as text, for anyone who will not or cannot listen.
   $('#as-text').addEventListener('click', (e) => {
@@ -732,7 +806,10 @@ function init() {
   const marklet = `(()=>{const u=${JSON.stringify(home)},w=open(u+'?from=page#listen');if(!w){alert('Allow pop-ups for this site, then click again.');return}let c='';for(const s of document.styleSheets){try{for(const r of s.cssRules){c+=r.cssText+'\\n';if(c.length>4e5)break}}catch(e){}}const h='<!doctype html>'+document.documentElement.outerHTML,f=e=>{if(e.source===w&&e.data==='sunai-ready'){w.postMessage({sunai:h,css:c,url:location.href},new URL(u).origin);removeEventListener('message',f)}};addEventListener('message',f)})()`;
   const link = $('#bookmarklet');
   link.setAttribute('href', `javascript:${encodeURIComponent(marklet)}`);
-  link.addEventListener('click', (e) => { e.preventDefault(); $('#marklet-status').textContent = 'Drag it to your bookmarks bar; clicking it here does nothing. Press Ctrl+Shift+B if the bar is hidden.'; });
+  const keepMsg = (e) => { e.preventDefault(); $('#marklet-status').textContent = 'This is a bookmark to keep, so pressing it here does nothing. Drag it to your bookmarks bar (Ctrl+Shift+B shows the bar), or right-click it and choose “Bookmark link”. Then press it on the page you want.'; };
+  link.addEventListener('click', keepMsg);
+  $('#fix-marklet').setAttribute('href', repairBookmark());
+  $('#fix-marklet').addEventListener('click', keepMsg);
 
   let arrived = false;
   if (new URLSearchParams(location.search).get('from') === 'page' && window.opener) {
