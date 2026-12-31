@@ -184,6 +184,8 @@ function load(html, { sampleId = null, source = 'pasted HTML', css = '', fix = f
   };
   const result = sampleId ? withFileNames(doc, run) : run(doc);
   if (fix) { const plain = parse(html); state.before = (sampleId ? withFileNames(plain, listen) : listen(plain)).stats; } else state.before = null;
+  mission.note = '';
+  if ($('#v-mission')) $('#v-mission').hidden = true;
   state.html = html;
   state.css = css;
   state.fixed = changes;
@@ -378,6 +380,8 @@ function openDark() {
   if (!state.result || !state.order.length) return;
   stop();
   if (state.mode !== 'all') setMode('all');
+  setMissionUi(false);
+  mission.note = '';
   state.dark = true;
   state.darkDone = false;
   $('#dark-end').hidden = true;
@@ -392,6 +396,151 @@ function openDark() {
   $('#dark-pause').focus();
   state.pos = -1;
   play();
+}
+
+// ───────────────────────────── the mission ───────────────────────
+// Listening alone has no stakes. The mission gives the listener a job: book
+// the ticket with the screen off, moving by Tab as a keyboard user does.
+
+const mission = { on: false, t: null, values: {}, done: {}, start: 0, laps: 0, note: '' };
+
+function missionTargets() {
+  if (!state.result) return null;
+  const { items } = state.result;
+  const field = (re) => items.find((it) => it.kind === 'field' && re.test(it.name || ''));
+  const from = field(/^from\b/i);
+  const to = field(/^to\b/i);
+  const search = items.find((it) => ['button', 'fake'].includes(it.kind) && /search/i.test(it.name || ''));
+  return from && to && search ? { from: from.i, to: to.i, search: search.i } : null;
+}
+
+function setMissionUi(on) {
+  for (const id of ['dark-mission', 'dark-steps', 'dark-keys', 'm-prev', 'm-next', 'm-press']) $(`#${id}`).hidden = !on;
+  $('#dark-pause').hidden = on;
+}
+
+function markSteps() {
+  mission.done.from = (mission.values[mission.t.from] || '').trim().length >= 2;
+  mission.done.to = (mission.values[mission.t.to] || '').trim().length >= 2;
+  $$('#dark-steps li').forEach((li) => li.classList.toggle('is-done', !!mission.done[li.dataset.step]));
+}
+
+function startMission() {
+  const t = missionTargets();
+  if (!t) { openDark(); return; }
+  stop();
+  setMode('tab');
+  Object.assign(mission, { on: true, t, values: {}, done: {}, start: 0, laps: 0, note: '' });
+  state.dark = true;
+  state.darkDone = false;
+  setMissionUi(true);
+  markSteps();
+  $('#dark-end').hidden = true;
+  $('#dark-stud').hidden = false;
+  $('#dark-count').hidden = false;
+  $('#dark-count').textContent = '';
+  $('#dark-show').hidden = false;
+  $('#dark-on').textContent = 'I give up. Lights on.';
+  $('#dark-words').hidden = !(state.showWords || state.silent);
+  $('#dark-words').textContent = '';
+  if (!dark().open) dark().showModal();
+  $('#dark-mid').focus();
+  state.pos = -1;
+  speak('Your mission: book a train ticket. Press Tab to move to the next stop. Type a station in the From box and in the To box. Then press Enter on Search trains.');
+}
+
+function missionSay(n) {
+  if (!mission.start) mission.start = Date.now();
+  const it = show(n);
+  cueFor(it);
+  const typed = mission.values[it.i];
+  speak(typed ? `${words(it)}, ${typed}` : words(it));
+}
+
+function missionMove(step) {
+  if (!mission.on || !state.order.length) return;
+  hush();
+  let n = state.pos + step;
+  if (n < 0) n = state.order.length - 1;
+  if (n >= state.order.length) {
+    mission.laps += 1;
+    const reachable = state.order.includes(mission.t.search);
+    cue('serious');
+    speak(reachable ? 'End of the page. Back to the top.' : 'End of the page. You have been to every stop the keyboard can reach. None of them was Search trains.', () => { if (mission.on) missionSay(0); });
+    state.pos = -1;
+    $('#dark-count').textContent = 'End of the page';
+    return;
+  }
+  missionSay(n);
+}
+
+function missionType(key) {
+  if (!mission.on || state.pos < 0) return false;
+  const it = state.result.items[state.order[state.pos]];
+  if (it.kind !== 'field') return false;
+  const now = mission.values[it.i] || '';
+  mission.values[it.i] = key === 'Backspace' ? now.slice(0, -1) : (now + key).slice(0, 30);
+  cue('');
+  markSteps();
+  if (state.showWords || state.silent) $('#dark-words').textContent = `“${words(it)}” ${mission.values[it.i]}`;
+  return true;
+}
+
+function missionPress() {
+  if (!mission.on) return;
+  if (state.pos < 0) { missionMove(1); return; }
+  const it = state.result.items[state.order[state.pos]];
+  hush();
+  if (it.i === mission.t.search) {
+    if (mission.done.from && mission.done.to) { missionWin(); return; }
+    cue('serious');
+    speak('Search trains needs a From station and a To station first.');
+    return;
+  }
+  if (it.kind === 'field') {
+    // For touch screens with no keyboard: pressing a box types a station into it.
+    if (!mission.values[it.i]) {
+      mission.values[it.i] = Object.keys(mission.values).length % 2 ? 'Pune' : 'Delhi';
+      markSteps();
+      speak(`${mission.values[it.i]} typed.`);
+    } else speak(`${words(it)}, ${mission.values[it.i]}`);
+    return;
+  }
+  cue('serious');
+  speak(`${words(it)}. Pressed. Nothing happened that you could hear.`);
+}
+
+function missionEndUi(text) {
+  mission.on = false;
+  state.darkDone = true;
+  for (const id of ['dark-stud', 'dark-count', 'dark-words', 'dark-show', 'dark-keys', 'm-prev', 'm-next', 'm-press']) $(`#${id}`).hidden = true;
+  const end = $('#dark-end');
+  end.hidden = false;
+  end.textContent = text;
+  $('#dark-on').textContent = 'Lights on';
+  $('#dark-on').focus();
+  speak(text);
+}
+
+function missionWin() {
+  const secs = Math.max(1, Math.round((Date.now() - mission.start) / 1000));
+  mission.done.search = true;
+  markSteps();
+  $$('#dark-steps li').forEach((li) => li.classList.add('is-done'));
+  cue(''); setTimeout(() => cue(''), 140); setTimeout(() => cue(''), 280);
+  mission.note = state.fixed
+    ? `You booked the ticket in ${secs} seconds, on the page Sunai repaired. Nobody at the site changed a line.`
+    : `You booked the ticket in ${secs} seconds. This is what a page built properly feels like.`;
+  missionEndUi(`Ticket booked, in ${secs} seconds.`);
+}
+
+function missionGiveUp() {
+  const reachable = state.order.includes(mission.t.search);
+  const n = (mission.done.from ? 1 : 0) + (mission.done.to ? 1 : 0);
+  mission.note = reachable
+    ? `You stopped after ${n} of 3 steps. The page could be finished; try again.`
+    : `You could not book the ticket: ${n} of 3 steps. It was never possible. “Search trains” is a painted box, not a button, so the keyboard can never reach it. That is the web for a blind person, every day.`;
+  mission.on = false;
 }
 
 function endDark() {
@@ -415,8 +564,12 @@ function endDark() {
 function closeDark() {
   if (!state.dark) return;
   state.dark = false;
+  if (mission.on) missionGiveUp();
   stop();
   if (dark().open) dark().close();
+  if (!$('#dark-mission').hidden) { setMissionUi(false); setMode('all'); state.darkDone = true; }
+  $('#v-mission').hidden = !mission.note;
+  $('#v-mission').textContent = mission.note;
   setCover(false);
   $('#words').open = true;
   // Everything was heard or abandoned: show the whole strip as read.
@@ -468,8 +621,8 @@ function renderVerdict() {
       el('span', { class: 'small', text: c.type === 'name' || c.type === 'title' ? ` from ${c.from}` : ` (${c.from})` }))));
   }
   const next = $('#v-next');
-  const pair = fixed && state.sampleId === 'rail-broken' ? ['rail-fixed', 'Hear it fixed properly by a developer']
-    : state.sampleId === 'rail-fixed' ? ['rail-broken', 'Hear the broken form again'] : null;
+  const pair = fixed && state.sampleId === 'rail-broken' ? ['rail-fixed', 'Try the form a developer fixed properly']
+    : state.sampleId === 'rail-fixed' ? ['rail-broken', 'Try the broken form again'] : null;
   next.hidden = !pair;
   if (pair) { next.textContent = pair[1]; next.dataset.go = pair[0]; }
 }
@@ -745,7 +898,19 @@ function init() {
     el('button', { type: 'button', class: 'text-btn', 'data-id': s.id, 'aria-pressed': 'false', onclick: () => loadSample(s.id), text: s.name })));
 
   // Lights off.
-  $('#hero-dark').addEventListener('click', () => { loadSample(SAMPLES[0].id); openDark(); });
+  $('#hero-dark').addEventListener('click', () => { loadSample(SAMPLES[0].id); startMission(); });
+  $('#m-prev').addEventListener('click', () => missionMove(-1));
+  $('#m-next').addEventListener('click', () => missionMove(1));
+  $('#m-press').addEventListener('click', missionPress);
+  dark().addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); closeDark(); return; }
+    if (!mission.on || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Tab') { e.preventDefault(); missionMove(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); missionMove(1); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); missionMove(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); missionPress(); }
+    else if (e.key.length === 1 || e.key === 'Backspace') { if (missionType(e.key)) e.preventDefault(); else if (e.key === ' ') { e.preventDefault(); missionPress(); } }
+  });
   $('#dark-btn').addEventListener('click', openDark);
   $('#dark-on').addEventListener('click', closeDark);
   $('#dark-pause').addEventListener('click', () => (state.playing ? stop() : play()));
@@ -756,9 +921,9 @@ function init() {
   });
   dark().addEventListener('cancel', (e) => { e.preventDefault(); closeDark(); }); // Esc
   dark().addEventListener('close', closeDark);
-  $('#v-next').addEventListener('click', (e) => { loadSample(e.currentTarget.dataset.go); openDark(); });
+  $('#v-next').addEventListener('click', (e) => { loadSample(e.currentTarget.dataset.go); startMission(); });
   $('#v-fix').addEventListener('click', fixPage);
-  $('#v-hear').addEventListener('click', openDark);
+  $('#v-hear').addEventListener('click', startMission);
   $('#v-save').addEventListener('click', () => saveText(state.fixedHtml, 'repaired-page.html', 'text/html'));
 
   // The same thing as text, for anyone who will not or cannot listen.

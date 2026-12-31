@@ -33,15 +33,15 @@
     </div>
 
     <section class="first" aria-labelledby="first-h">
-      <h1 id="first-h">Some pages will not talk to a blind person. <span class="mark">Sunai makes them.</span></h1>
-      <p class="lead">A screen reader can only read what a page tells it. When a page says nothing, a blind visitor hears “button”, “edit text”, “image”. Sunai lets you hear that, repairs the page in one click without waiting for its developer, and writes to the people who run it.</p>
+      <h1 id="first-h">Book a train ticket <span class="mark">with the screen off.</span></h1>
+      <p class="lead">That is how a blind person uses the web: no screen, only a voice reading the page. Try it yourself. On most sites you will get stuck. Then Sunai repairs the page in one click, and you try again.</p>
+      <button type="button" class="btn btn-big" id="hero-dark">Start the mission</button>
+      <p class="small">Sound on. The screen goes black. Tab moves, you type in the boxes, Enter presses. Esc gives up.</p>
       <ol class="steps">
-        <li><a href="#listen"><b>Hear</b> what the page says in the dark</a></li>
-        <li><a href="#verdict"><b>Repair</b> it in one click</a></li>
-        <li><a href="#letter"><b>Write</b> to the site</a></li>
+        <li><a href="#listen"><b>Try</b> to book the ticket in the dark</a></li>
+        <li><a href="#verdict"><b>Repair</b> the page in one click, and win</a></li>
+        <li><a href="#own"><b>Use it</b> on a real site, or write to them</a></li>
       </ol>
-      <button type="button" class="btn btn-big" id="hero-dark">Lights off. Play the form.</button>
-      <p class="small">About a minute of sound. The whole screen goes black. Esc brings it back.</p>
       <p class="small"><a href="#words" id="as-text">No sound, or using a screen reader yourself? Read what it says as text.</a></p>
     </section>
 
@@ -122,10 +122,11 @@
     <section id="verdict" aria-labelledby="v-head">
       <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
       <h2 class="verdict-line" id="v-head" tabindex="-1">Listen to a page to get its verdict.</h2>
+      <p class="mission-note" id="v-mission" hidden></p>
       <p class="lead" id="v-text"></p>
       <p class="row-actions">
         <button type="button" class="btn btn-big" id="v-fix" hidden>Repair it now, without the developer</button>
-        <button type="button" class="btn" id="v-hear" hidden>Lights off. Hear the repaired page.</button>
+        <button type="button" class="btn" id="v-hear" hidden>Lights off. Try the mission again.</button>
         <button type="button" class="btn btn-line" id="v-next" hidden></button>
         <button type="button" class="btn btn-line" id="v-save" hidden>Download the repaired HTML</button>
       </p>
@@ -239,13 +240,23 @@
 
   <dialog id="dark" aria-labelledby="dark-h">
     <h2 class="sr-only" id="dark-h">Listening with the screen off</h2>
-    <div class="dark-mid">
+    <div class="dark-mid" id="dark-mid" tabindex="-1">
       <div class="stud" id="dark-stud" aria-hidden="true"></div>
+      <p class="dark-mission" id="dark-mission" hidden>Mission: book a train ticket</p>
+      <ol class="dark-steps" id="dark-steps" hidden>
+        <li data-step="from">Type a station in the From box</li>
+        <li data-step="to">Type a station in the To box</li>
+        <li data-step="search">Press Search trains</li>
+      </ol>
       <p class="dark-count" id="dark-count" aria-hidden="true"></p>
       <p class="dark-words" id="dark-words" hidden></p>
       <p class="dark-end" id="dark-end" hidden></p>
+      <p class="dark-keys" id="dark-keys" hidden><kbd>Tab</kbd> next stop · <kbd>Shift</kbd>+<kbd>Tab</kbd> back · type in a box · <kbd>Enter</kbd> press · <kbd>Esc</kbd> give up</p>
     </div>
     <div class="dark-foot">
+      <button type="button" class="btn btn-dark" id="m-prev" hidden>Back</button>
+      <button type="button" class="btn btn-dark" id="m-next" hidden>Next stop</button>
+      <button type="button" class="btn btn-dark" id="m-press" hidden>Press / type</button>
       <button type="button" class="btn btn-dark" id="dark-pause">Pause</button>
       <button type="button" class="btn btn-dark" id="dark-show" aria-pressed="false">Show the words</button>
       <button type="button" class="btn btn-dark" id="dark-on">I give up. Lights on.</button>
